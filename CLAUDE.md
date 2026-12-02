@@ -1,8 +1,26 @@
 # Advent of Code 2026 in FableScript
 
 Solutions to Advent of Code 2026, written in **FableScript**: our internal dependently typed
-language with JavaScript-like syntax. Each solution also works as a **tutorial in dependently typed
-programming**.
+language with JavaScript-like syntax. The repository is also a **tutorial**, in two ways:
+
+- for **dependently typed programming**: how to turn a specification into types and proofs;
+- for **FableScript users**: the language, its standard library, its tools (`fable check`, `run`,
+  `build --opt`, `query`), its idioms and its current pitfalls, shown on real programs.
+
+## The author's voice
+
+Write the code as a **senior developer who is well versed in type theory** and applies it as
+**certified programming** to solve the puzzles. Such a developer:
+
+- reads the puzzle as a *specification* first, and only then thinks about an algorithm;
+- chooses representations in which wrong states can't be written down, rather than checking for
+  them later;
+- knows which guarantee each technique gives and what it costs, and picks the cheapest one that
+  covers the property, without proving things for show;
+- is honest about the trusted base: what is proven, what is checked at run time, and what is only
+  assumed;
+- explains all this the way a good senior colleague would: precisely, without jargon for its own
+  sake, and with the FableScript details a reader needs to write such code themselves.
 
 ## Repository layout
 
@@ -40,25 +58,53 @@ command (`.claude/commands/`, git-ignored) runs it. Summary:
    `dayXX/input`.
 4. `fable check dayXX/partN.fab`, then `fable run dayXX/partN.fab dayXX/input`.
    Then `scripts/build-js.py dayXX` (rebuild after every change to a `.fab`).
+   Report compiler and library issues upstream (see the recipe), but never mention the upstream
+   issues (numbers, links, tracker) in this repository.
 5. Write or extend `dayXX/README.md` as the tutorial (see below).
 6. Report the answer to the user. **The user submits it.** Part 2 appears only after that.
 7. Commit the day's work when the user asks.
 
-## Teaching goals: certified solutions
+## Implementation strategy: certified solutions
 
-Write certified solutions wherever that is reasonable. Let the types carry the invariants instead
-of runtime checks:
+Work through these steps for every part. `recipes/solve-day.md` has the full order of work.
 
-- Indexed families (`Vec<A>[n]`, `Fin[n]`) for fixed sizes and safe indexing (§6, §19).
-- `prop` proofs and `Id<A>[x, y]` (`fable:id`) for properties of the result, e.g. sortedness,
-  bounds, or the fact that a count is a permutation (§9).
-- Refinement by `switch`, so impossible cases are `impossible` or omitted, not `fail` (§5).
-- `decreasing` measures and structural recursion to show totality (§24, §25).
-- `Dec(b)` (`fable:dec`) for decisions that carry evidence.
+1. **Specification first.** Write the puzzle's rule as literally as possible, as a total function
+   (usually `-> Bool`) that may appear in a type: Day 2's `arrivesFirst` (a walk, one waypoint at a
+   time) and `followsTrick`; Day 1's `isTopThree`. A specification should be *obviously* right,
+   not fast.
+2. **Make wrong states unrepresentable.** Pick types so that invalid values can't be built:
+   - a finite `data` for a fixed set of values (`Color`), with derived `Eq`/`Finite`;
+   - `Nat`, not `Int`, for anything that can't be negative (Day 2's `Bag`); decrease it by matching
+     `S(k)`;
+   - indexed families for sizes and shapes: `Vec<A>[n]` (Day 1's board), a typed path `Trip[from]`
+     whose legs must join (Day 2);
+   - a `data` with an `erased` proof field to pair a value with its proof (Day 2's `Leg`).
+3. **Choose how each property is established**, preferring the earlier options:
+   1. *by construction*, from the types in step 2;
+   2. *by computation at compile time*, when the domain is finite: split on every variable and
+      let the checker evaluate (Day 2's `distCorrect`, `noTies`);
+   3. *by proof*, with lemmas, structural recursion and `Id`, when it is worth the effort;
+   4. *by a run-time certificate*: a **certifying algorithm**. The answer function demands
+      `erased ok : IsTrue(spec(…))`, and `whenTrue` produces it. A bug then gives a refusal, never
+      a wrong number (Day 1, Day 2 part 2).
+4. **Keep the algorithm independent of the specification.** If both call the same helper, the
+   certificate checks the helper against itself. Day 2 part 2's `firstInBag` walks the cycle
+   backwards; `followsTrick` compares distances.
+5. **Make proofs free.** Erased proofs must vanish from the JavaScript. Check the emitted code
+   (`dayXX/js/`): a proof in a built-in Σ pair is *not* erased.
+6. **Name the trusted base.** Each README ends with "What is *not* proven": the specification
+   itself, parsing, the compiler.
+7. **Break it on purpose** and keep what the experiments teach, including the cases where a
+   "bug" is harmless (Day 2's "forget to move").
 
 Stay pragmatic. Parsing and heavy I/O can stay in plain effectful code (`-{IO}->`, `Array`,
-`HashMap`). Certify the core algorithm, and keep the solution fast enough to run on the real
-input. If a proof would be impractical, say why in the tutorial rather than faking it.
+`HashMap`). Keep the solution fast enough for the real input. If a proof would be impractical, say
+why in the tutorial rather than faking it.
+
+The toolbox so far: indexed families (`Vec<A>[n]`, `Fin[n]`; §6, §19), `prop` proofs and
+`Id<A>[x, y]` (§9), refinement by `switch` so impossible cases are omitted (§5), structural
+recursion and `decreasing` for totality (§24, §25), `Dec(b)` for decisions with evidence, derived
+instances (§16), erasure (§23).
 
 ### Solution file format (`dayXX/partN.fab`)
 
@@ -84,6 +130,8 @@ Follow `day01/part1.fab`:
 - Introduce one or two new concepts per day, building on earlier days. Link back to earlier days
   rather than repeating them.
 - Point to the relevant `HITCHHIKER-GUIDE.md` / `HANDBOOK.md` sections.
+- Teach FableScript too, not only the theory: the syntax and library functions used, the tools
+  (`fable check`/`run`/`build --opt`/`query`), the real error messages, and the pitfalls hit.
 - End with how to run it, and what to try (e.g. a deliberately broken variant and the error it
   gives).
 - The code in the README must match the `.fab` file that actually runs.
@@ -119,9 +167,18 @@ Follow `day01/part1.fab`:
   (`R | O | … => switch b { R | O | … => trivial; }`). Each alternative is checked separately with
   the goal evaluated, and a failing case is named in the error.
 - `stringSplit(s, "")` splits a string into its characters.
+- A top-level `const` needs a closing `;`. An `=` function body doesn't (`function f(…) -> T = e`).
+- `has <Finite>` on an enumeration (`import { Finite } from "fable:finite"`) gives
+  `has Finite(Color).all()`, every constructor in declaration order. It computes in types too.
+  Derived instances travel with the type across `import`: part 2 needs no re-derive.
+- A recursive call at the end of `a && b && f(…)` counts as a tail call: it becomes a loop.
+- A count that can't be negative should be a `Nat` field, not `Int`: then a negative value can't
+  be written (`cannot unify Int with Nat`). Decrement by matching (`switch n { Z => …; S(k) => … k … }`),
+  never by subtracting. Adding/removing one `S` is O(1), so Peano counts are cheap for that.
 - **`--opt` miscompiles an early `return` inside a `for` loop** (0.48.0). It treats
   `for (…) { … return None; } return Some(…)` as always returning `Some` and drops the caller's
-  `None` arm, so the optimized JS crashes where `fable run` refuses. The compiler is under active
+  `None` arm. Depending on the caller, the optimized JS crashes or silently
+  gives a wrong answer where `fable run` is right. The compiler is under active
   development: **don't work around compiler bugs**. Keep the code, add a case in `dayXX/cases/`
   that triggers it, and let `results.md` record it (Day 2's `parseProgram`, `cases/not-a-color`).
 - For equality on your own `data`, derive it (`data Color { … } has <Eq>`, no import) and use

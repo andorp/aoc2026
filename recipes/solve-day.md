@@ -21,6 +21,11 @@ Day 1 (`day01/`) is the worked example for every step.
 
 ### 2. Design: decide what the types guarantee
 
+Design as the author described in `CLAUDE.md` ("The author's voice") would: specification first,
+then representations that rule out wrong states, then for each property the cheapest way to
+establish it (by construction, by compile-time computation over a finite domain, by proof, or by a
+run-time certificate). See "Implementation strategy" in `CLAUDE.md`.
+
 Split the program in two:
 
 - **Plain effectful code** (`-{IO}->`, `HashMap`, `Array`) for parsing and counting. Nothing there
@@ -35,6 +40,13 @@ Split the program in two:
     `erased ok : IsTrue(check(...))`, and produce the proof with `whenTrue(check, (ok) => …, None)`.
     The algorithm itself can stay unproven: a bug in it gives a refusal (`None`), never a wrong
     number. This is a **certifying algorithm**.
+  - **Finite domains: proof by computation.** If a property ranges over a small `data` type,
+    split on every variable with or-patterns and close each case with `trivial` (Day 2's
+    `distCorrect`, 36 cases; `noTies`, 216 cases).
+  - **Well-formed by construction.** Counts that can't be negative are `Nat` (Day 2's `Bag`).
+    Sequences whose steps must connect are an indexed path (Day 2's `Trip[from]`).
+  - **Independent algorithm.** Write the algorithm differently from the specification, so the
+    certificate isn't checking a helper against itself.
   - **What can't be proven:** facts about `<`/`>` on unknown `Int`s don't reduce. Check them at run
     time inside the certificate instead (Day 1 part 2's `strict`).
 
@@ -68,6 +80,11 @@ loop, `showInt` needs an import.
    bug: don't work around it. Keep the code as a test case, describe it in the README, and leave
    the difference in `results.md`.
    To run both bundles on a single input, use `scripts/run.sh <day> [part] [input]`.
+   **Report compiler issues upstream.** Any miscompile, checker bug, misleading error or doc
+   mismatch is reported to the FableScript maintainers, with a minimal reproducer, control cases
+   and the fable version. Where and how to report is in the local `/solve-day` command, not in
+   this repository. **Never mention the upstream issues (numbers, links, tracker) in this
+   repository**: describe the problem itself instead.
 5. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
    example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
    introduce a logic bug that the types can't see. Record the *real* error messages for the

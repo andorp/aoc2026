@@ -1,0 +1,202 @@
+// Day 2, part 2: rearrange the program so that every move is as long as
+// possible, and report the distance the robot then travels.
+//
+//   fable run day02/part2.fab day02/cases/rybryb   # 32
+//   fable run day02/part2.fab day02/input
+//
+// The tutorial is day02/README.md ("Part 2"). Each definition below has a
+// "Challenge:" note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day02/part2.md)
+// ===========================================================================
+//
+//   (a) "The only thing they can do is rearrange the colors in the existing
+//        program."                 -> the new program must use exactly the
+//                                     same letters, as many times each: a BAG
+//                                     of colors that each step takes one from,
+//                                     and that is empty at the end       (sections 1, 2)
+//   (b) "Whenever the robot is about to move, it should always get the
+//        instruction that would cause it to move the furthest."
+//                                  -> the SPECIFICATION: at every step, no
+//                                     color still in the bag goes further
+//                                     than the one chosen                (section 2)
+//   (c) "if there aren't any o instructions left, the next-best instruction
+//        would be r (for distance 5), and so on"
+//                                  -> the ALGORITHM: try the current color,
+//                                     then the one before it, and so on  (section 3)
+//   (d) "Starting at a red waypoint, what distance would the rearranged
+//        program cause the robot to travel?"
+//                                  -> part 1's certified `travel`, on the
+//                                     rearranged program, but only once a
+//                                     certificate shows that (a) and (b)
+//                                     hold                                (section 4)
+//
+// The puzzle assumes that "the furthest" is always ONE instruction, i.e. that
+// there are no ties. That's true: from one waypoint, the six colors are at six
+// different distances. Section 2 proves it at compile time.
+
+import { readText } from "fable:fs"
+import { args } from "fable:env"
+import { showInt } from "fable:int"
+import { List, Cons, Nil, reverse, all } from "fable:list"
+import { Option, None, Some } from "fable:option"
+import { Nat, Z, S, natIsZero } from "fable:nat"
+import { IsTrue, trivial, whenTrue } from "fable:prop"
+import { Finite } from "fable:finite"
+import { Color, R, O, Y, G, B, V, dist, parseProgram, travel } from "./part1.fab"
+
+// ---------------------------------------------------------------------------
+// 1. A bag of colors
+// ---------------------------------------------------------------------------
+
+// Challenge: "rearrange the colors in the existing program". A rearrangement
+// keeps how many of each color there are and forgets their order, so we keep
+// one count per color. A plain `data` rather than a HashMap: the certificate
+// below mentions bags in its TYPE, so they must be pure values.
+//
+// The counts are `Nat`, not `Int`, so a bag is WELL-FORMED BY CONSTRUCTION:
+// there is no negative `Nat`, so no bag can hold -1 of a color. There is also
+// no "subtract one" below. Taking a color out is a pattern match: a count of
+// `S(k)` has one to give and leaves `k`, and a count of `Z` has none to give,
+// so that case must be handled, not ignored.
+data Bag { MkBag(r : Nat, o : Nat, y : Nat, g : Nat, b : Nat, v : Nat) }
+
+// Helper: how many of color `c` are in the bag.
+function count(bag : Bag, c : Color) -> Nat = switch c {
+  R => bag.r; O => bag.o; Y => bag.y; G => bag.g; B => bag.b; V => bag.v;
+}
+
+// Helper: the bag with the count of color `c` replaced by `n`.
+function set(bag : Bag, c : Color, n : Nat) -> Bag = switch c {
+  R => MkBag(n, bag.o, bag.y, bag.g, bag.b, bag.v);
+  O => MkBag(bag.r, n, bag.y, bag.g, bag.b, bag.v);
+  Y => MkBag(bag.r, bag.o, n, bag.g, bag.b, bag.v);
+  G => MkBag(bag.r, bag.o, bag.y, n, bag.b, bag.v);
+  B => MkBag(bag.r, bag.o, bag.y, bag.g, n, bag.v);
+  V => MkBag(bag.r, bag.o, bag.y, bag.g, bag.b, n);
+}
+
+// Challenge: "the existing program". The bag of its letters: one more `c`
+// for every `c` in the program. Structural recursion over the program, so it
+// is total and may appear in a type.
+function bagOfAcc(program : List<Color>, acc : Bag) -> Bag = switch program {
+  Nil => acc;
+  Cons(c, rest) => bagOfAcc(rest, set(acc, c, S(count(acc, c))));
+}
+
+function bagOf(program : List<Color>) -> Bag = bagOfAcc(program, MkBag(Z, Z, Z, Z, Z, Z))
+
+// All six colors, in declaration order. The compiler writes this list from
+// `has <Finite>` on `Color` (part 1), so it can't miss one.
+const colors : List<Color> = has Finite(Color).all();
+
+function isEmpty(bag : Bag) -> Bool = all((c : Color) => natIsZero(count(bag, c)), colors)
+
+// ---------------------------------------------------------------------------
+// 2. The specification: what "rearranged with the trick" means
+// ---------------------------------------------------------------------------
+
+// Challenge: "it should always get the instruction that would cause it to move
+// the furthest". From `pos`, color `c` goes at least as far as every color
+// that is still in the bag.
+function furthest(pos : Color, bag : Bag, c : Color) -> Bool =
+  all((x : Color) => natIsZero(count(bag, x)) || dist(pos, x) <= dist(pos, c), colors)
+
+// Challenge: (a) and (b) together. Walk the new program `out` from `pos`,
+// taking each instruction out of the bag of instructions still unused:
+//   - it must still be in the bag (so no letter is invented or used twice):
+//     its count is `S(k)`, and `k` are left; a count of `Z` fails,
+//   - it must be the furthest choice (the trick),
+// and at the end the bag must be empty (so no letter is dropped). The first
+// and last checks together say that `out` is a rearrangement.
+function followsTrick(pos : Color, bag : Bag, out : List<Color>) -> Bool = switch out {
+  Nil => isEmpty(bag);
+  Cons(c, rest) => switch count(bag, c) {
+    Z => false;
+    S(k) => furthest(pos, bag, c) && followsTrick(c, set(bag, c, k), rest);
+  };
+}
+
+// Challenge: the puzzle speaks of "the instruction that would cause it to move
+// the furthest", as if there were always exactly one. There is: two different
+// colors are never at the same distance from a waypoint. Proof by computation
+// over all 6 x 6 x 6 = 216 cases, as in part 1. So the rearranged program is
+// unique, and so is the answer.
+function noTies(p : Color, a : Color, b : Color) -> IsTrue(dist(p, a) === dist(p, b) ? eq(a, b) : true) =
+  switch p {
+    R | O | Y | G | B | V => switch a {
+      R | O | Y | G | B | V => switch b { R | O | Y | G | B | V => trivial; };
+    };
+  }
+
+// ---------------------------------------------------------------------------
+// 3. The algorithm: try the colors from furthest to nearest
+// ---------------------------------------------------------------------------
+
+// Challenge: "if the robot is at an orange waypoint ... o (for distance 6); if
+// there aren't any o instructions left, the next-best instruction would be r
+// (for distance 5), and so on". The next-best color is the one BEFORE the
+// current one in the pattern.
+function prev(c : Color) -> Color = switch c { R => V; O => R; Y => O; G => Y; B => G; V => B; }
+
+const Six : Nat = S(S(S(S(S(S(Z))))));
+
+// Helper: a chosen color, and the bag that is left once it is taken out.
+data Pick { MkPick(color : Color, left : Bag) }
+
+// Try `c`, then `prev(c)`, and so on, `tries` colors at most. The first one
+// still in the bag is the best. It is taken out by the same pattern match as
+// in the specification: a count of `S(k)` leaves `k`.
+function firstInBag(bag : Bag, c : Color, tries : Nat) -> Option<Pick> = switch tries {
+  Z => None;
+  S(t) => switch count(bag, c) {
+    Z => firstInBag(bag, prev(c), t);
+    S(k) => Some(MkPick(c, set(bag, c, k)));
+  };
+}
+
+// Challenge: "rearrange the colors in the robot's program so that each color
+// causes the robot to move as far as possible". One output instruction per
+// input instruction: the program itself is the fuel, so the recursion is
+// structural. The result is NOT trusted: section 4 checks it.
+function rearrangeAcc(pos : Color, bag : Bag, fuel : List<Color>, acc : List<Color>) -> List<Color> =
+  switch fuel {
+    Nil => reverse(acc);
+    Cons(x, rest) => switch firstInBag(bag, pos, Six) {
+      None => reverse(acc);
+      Some(p) => rearrangeAcc(p.color, p.left, rest, Cons(p.color, acc));
+    };
+  }
+
+function rearrange(program : List<Color>) -> List<Color> = rearrangeAcc(R, bagOf(program), program, Nil)
+
+// ---------------------------------------------------------------------------
+// 4. The certified answer
+// ---------------------------------------------------------------------------
+
+// Challenge: "Starting at a red waypoint, what distance would the rearranged
+// program cause the robot to travel?" Only callable with a proof that `out`
+// is `program` rearranged with the trick, starting at red. The distance itself
+// is part 1's `travel`, whose legs are proven and chained. The proof is erased.
+function longest(program : List<Color>, out : List<Color>,
+                 erased ok : IsTrue(followsTrick(R, bagOf(program), out))) -> Int = travel(out)
+
+// Rearrange, check, and only on success measure. A bug in `rearrange` gives
+// `None`, never a wrong number.
+function answer(program : List<Color>) -> Option<Int> {
+  const out = rearrange(program);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(longest(program, out, ok)), None);
+}
+
+effect function main() -{IO}-> Unit {
+  const path = switch args()! { Cons(p, rest) => p; Nil => "day02/input"; };
+  const txt = switch readText(path)! { Some(t) => t; None => ""; };
+  print(switch parseProgram(txt) {
+    Some(program) => switch answer(program) {
+      Some(d) => strcat(showInt(d), strcat(" (part 1, not rearranged: ", strcat(showInt(travel(program)), ")")));
+      None => "no certified answer";
+    };
+    None => "the program contains a character that is not a color";
+  });
+}

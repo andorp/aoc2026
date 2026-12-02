@@ -7,16 +7,38 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 
 ## part1.fab
 
-`js/part1.js`: 2164 lines, `js/part1.opt.js`: 420 lines.
+`js/part1.js`: 2168 lines, `js/part1.opt.js`: 420 lines.
 
 | case | `fable run` | `node js/part1.js` | `node js/part1.opt.js` |
 |---|---|---|---|
 | `example` | `16` | same | same |
 | `input` | `3714` | same | same |
 | `cases/empty` | `0` | same | same |
+| `cases/groovyyoyo` | `37` | same | same |
 | `cases/not-a-color` | `the program contains a character that is not a color` | same | **DIFFERS:** `CRASH (exit 1): TypeError: Cannot read properties of undefined (reading 'tag')` |
 | `cases/roygbv` | `11` | same | same |
+| `cases/roygbvroygbvroygbv` | `23` | same | same |
+| `cases/rybryb` | `16` | same | same |
 | `cases/vbgyor` | `30` | same | same |
+| `cases/vrvbvg` | `21` | same | same |
 | `cases/vvvvvv` | `35` | same | same |
 
-**1 result(s) differ from `fable run`.**
+## part2.fab
+
+`js/part2.js`: 2774 lines, `js/part2.opt.js`: 485 lines.
+
+| case | `fable run` | `node js/part2.js` | `node js/part2.opt.js` |
+|---|---|---|---|
+| `example` | `25 (part 1, not rearranged: 16)` | same | same |
+| `input` | `6097 (part 1, not rearranged: 3714)` | same | same |
+| `cases/empty` | `0 (part 1, not rearranged: 0)` | same | same |
+| `cases/groovyyoyo` | `55 (part 1, not rearranged: 37)` | same | same |
+| `cases/not-a-color` | `the program contains a character that is not a color` | same | **DIFFERS:** `CRASH (exit 1): TypeError: Cannot read properties of undefined (reading 'tag')` |
+| `cases/roygbv` | `31 (part 1, not rearranged: 11)` | same | same |
+| `cases/roygbvroygbvroygbv` | `103 (part 1, not rearranged: 23)` | same | same |
+| `cases/rybryb` | `32 (part 1, not rearranged: 16)` | same | same |
+| `cases/vbgyor` | `31 (part 1, not rearranged: 30)` | same | same |
+| `cases/vrvbvg` | `33 (part 1, not rearranged: 21)` | same | same |
+| `cases/vvvvvv` | `35 (part 1, not rearranged: 35)` | same | same |
+
+**2 result(s) differ from `fable run`.**

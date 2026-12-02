@@ -42,6 +42,7 @@ import { List, Cons, Nil, reverse } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat, natIsZero, intToNat, natToInt } from "fable:nat"
 import { IsTrue, trivial } from "fable:prop"
+import { Finite } from "fable:finite"
 
 // ---------------------------------------------------------------------------
 // 1. Colors and the waypoint cycle
@@ -51,8 +52,9 @@ import { IsTrue, trivial } from "fable:prop"
 // datatype with six constructors. Unlike a String or an Int, it cannot hold a
 // seventh color, and a `switch` on it must cover all six. `has <Eq>` asks the
 // compiler to write `eq` for colors (two colors are equal when they are the
-// same constructor), so we don't write a comparison by hand.
-data Color { R | O | Y | G | B | V } has <Eq>
+// same constructor), so we don't write a comparison by hand. `Finite` (used
+// in part 2) lists all six colors: `has Finite(Color).all()`.
+data Color { R | O | Y | G | B | V } has <Eq, Finite>
 
 // Challenge: "roygbvroygbv...". The position of each color within one round
 // of the pattern, 0 to 5.

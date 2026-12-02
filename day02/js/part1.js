@@ -1863,6 +1863,8 @@ function whenTrueElse(b, k, no) {
   return b ? k($irr) : no();
 }
 
+const Finite = (A) => "{ all : () -> List<A> }";
+
 function Color$whas$wEq$m$eq($a, $b) {
   {
     const $sw = $a;
@@ -1938,6 +1940,8 @@ function Color$whas$wEq$m$eq($a, $b) {
 }
 
 const Color$whas$wEq = { eq: Color$whas$wEq$m$eq };
+
+const Color$whas$wFinite = { all: () => Cons(R, Cons(O, Cons(Y, Cons(G, Cons(B, Cons(V, Nil)))))) };
 
 function index(c) {
   {

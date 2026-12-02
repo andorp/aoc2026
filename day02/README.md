@@ -38,7 +38,7 @@ Each definition carries a `Challenge:` note quoting the sentence that makes it n
 ## 1. Six colors, one cycle
 
 ```fable
-data Color { R | O | Y | G | B | V } has <Eq>
+data Color { R | O | Y | G | B | V } has <Eq, Finite>
 
 function index(c : Color) -> Int = switch c { R => 0; O => 1; Y => 2; G => 3; B => 4; V => 5; }
 
@@ -52,7 +52,7 @@ finitely many cases. `= switch …` is an expression body (§4).
 `has <Eq>` **derives** an `Eq` instance (§16): the compiler writes `eq` for us, and two colors are
 equal exactly when they are the same constructor. There's no hand-written comparison to get wrong.
 The derived `eq` is ordinary checked code, so the checker can also *evaluate* it at compile time,
-which section 3 depends on.
+which section 3 depends on. `Finite` (from `fable:finite`) is used in part 2.
 
 ## 2. Specification vs. formula
 
@@ -268,8 +268,8 @@ On `cases/not-a-color` (`roxg`) the optimized program crashes with
 the checker doesn't verify.
 
 A tail-recursive `parseProgram` avoids the bug, but FableScript's compiler is under active
-development, so we keep the loop on purpose. It is a regression test: when the optimizer is fixed,
-`results.md` will show `same` in that row. The lesson is the same as in section 4: **read the
+development, so we keep the loop on purpose. It is a regression test: when the optimizer is
+fixed, `results.md` will show `same` in that row. The lesson is the same as in section 4: **read the
 emitted code, and run the build you ship on the refusal cases too**, not only on the input.
 
 ## Running it
@@ -317,3 +317,240 @@ All six of these are rejected at compile time. The messages are the real ones fr
   examples.
 - **The compiler is trusted.** The checker verifies the FableScript, not the JavaScript produced
   from it. Section 7 shows one place where the optimizer gets it wrong.
+
+---
+
+# Part 2: rearranging the program
+
+**Puzzle.** The letters of the program may be put in any order. The robot should always get the
+instruction that takes it *furthest*: from an orange waypoint `o` (6), else `r` (5), and so on.
+What distance does the rearranged program travel? `rybryb` becomes `rrbbyy`, and travels 32.
+
+```
+fable run day02/part2.fab day02/cases/rybryb   # 32
+fable run day02/part2.fab day02/input
+```
+
+**What carries over, and what is new.** Part 1's distances, legs and `travel` don't change: a
+rearranged program is still a program, and `travel` still measures it with proven, chained legs.
+What is new is a rule about the *program itself*: it must be a rearrangement of the input, and
+every step must be the furthest one. We can't prove that our rearranging algorithm always obeys
+that rule (it is a loop over unknown counts), so we use the idea from Day 1 again, a
+**certifying algorithm**: check the result at run time, and let the check produce the proof that
+the answer function demands.
+
+Today's ideas:
+
+- **A specification of a whole output.** `followsTrick` states, step by step, what a correct
+  rearranged program is. It is a total `Bool` function, so it can appear inside a type.
+- **The certificate checks the result, not the algorithm.** The algorithm is written differently
+  from the specification, and a bug in it gives a refusal, never a wrong number.
+- **Well-formed by construction.** A bag of letters can't hold a negative count, so its counts are
+  `Nat`, and a letter is taken out by matching `S(k)`, never by subtracting.
+- **Derived instances that compute.** `has <Finite>` lists the six colors for us, and that list is
+  used inside a type (§16).
+
+## 8. A bag of colors
+
+"The only thing they can do is rearrange the colors". A rearrangement keeps *how many* of each
+color there are and forgets their order, so we keep one count per color:
+
+```fable
+data Bag { MkBag(r : Nat, o : Nat, y : Nat, g : Nat, b : Nat, v : Nat) }
+```
+
+It is a plain `data`, not a `HashMap`. The certificate below mentions bags in its *type*, and only
+pure, total functions may appear in a type (§24). For the same reason `bagOf` is structural
+recursion over the program. `count(bag, c)` reads a count, and `set(bag, c, n)` replaces it.
+
+**Well-formed by construction.** A count can't be negative, so the counts are `Nat`, not `Int`.
+With `Int` fields, `MkBag(-1, 0, 0, 0, 0, 0)` would be a perfectly good bag, and a "take one out"
+function would happily make one from an empty slot. With `Nat` there is no such value, and no
+subtraction either. Adding a letter is `S(…)`:
+
+```fable
+  Cons(c, rest) => bagOfAcc(rest, set(acc, c, S(count(acc, c))));
+```
+
+and taking one out is a **pattern match** on the count. A count of `S(k)` has a letter to give,
+and `k` are left; a count of `Z` has none, and that case must be handled. Section 9 and section 10
+both take letters out this way. Try to write a negative count anyway, `set(bag, c, -1)` or
+`set(bag, c, natToInt(count(bag, c)) - 1)`:
+
+```
+type error: cannot unify Int with Nat
+```
+
+The Peano counts are cheap here: the program only ever adds or removes one `S`, never adds two
+big numbers, so each step is O(1).
+
+The list of all colors is written by the compiler. Part 1's `Color` now derives `Finite` as well
+as `Eq`:
+
+```fable
+const colors : List<Color> = has Finite(Color).all();
+```
+
+`has Finite(Color).all()` is `[R, O, Y, G, B, V]`, in declaration order. It can't miss a color.
+
+## 9. The specification
+
+"It should always get the instruction that would cause it to move the furthest". From `pos`,
+the chosen color `c` must go at least as far as every color still in the bag:
+
+```fable
+function furthest(pos : Color, bag : Bag, c : Color) -> Bool =
+  all((x : Color) => natIsZero(count(bag, x)) || dist(pos, x) <= dist(pos, c), colors)
+```
+
+The whole rearranged program `out` is then checked by walking it and taking each instruction out of
+the bag:
+
+```fable
+function followsTrick(pos : Color, bag : Bag, out : List<Color>) -> Bool = switch out {
+  Nil => isEmpty(bag);
+  Cons(c, rest) => switch count(bag, c) {
+    Z => false;
+    S(k) => furthest(pos, bag, c) && followsTrick(c, set(bag, c, k), rest);
+  };
+}
+```
+
+Three checks, three guarantees:
+
+- The count of `c` is `S(k)`, not `Z`: no letter is invented, and none is used more often than it
+  appears. Leave out the `Z` arm and the checker refuses:
+  `coverage error: switch is not exhaustive: missing case Z`.
+- `isEmpty(bag)` at the end: no letter is dropped. With the first check, `out` is a
+  **rearrangement** of the program.
+- `furthest(pos, bag, c)`: every step follows the **trick**.
+
+**Are there ties?** The puzzle speaks of "the instruction that would cause it to move the
+furthest", as if there were always exactly one. If two colors could be at the same distance, the
+rearranged program, and maybe the answer, would not be well defined. Part 1's technique settles it:
+a proof by computation over all 6 × 6 × 6 = 216 triples, that equal distances mean equal colors:
+
+```fable
+function noTies(p : Color, a : Color, b : Color) -> IsTrue(dist(p, a) === dist(p, b) ? eq(a, b) : true) =
+  switch p {
+    R | O | Y | G | B | V => switch a {
+      R | O | Y | G | B | V => switch b { R | O | Y | G | B | V => trivial; };
+    };
+  }
+```
+
+So the furthest instruction is always unique, and so is the rearranged program. (Write `<=`
+instead of `===`, a false claim, and the checker names a counterexample:
+`cannot unify Truth with IsTrue(eq(O, R)) (that is, Absurd, …)`.)
+
+## 10. The algorithm, and the certified answer
+
+The algorithm follows the puzzle's own wording: "if there aren't any o instructions left, the
+next-best instruction would be r … and so on". Try the current color, then the one *before* it in
+the pattern, at most six tries:
+
+```fable
+function prev(c : Color) -> Color = switch c { R => V; O => R; Y => O; G => Y; B => G; V => B; }
+```
+
+```fable
+data Pick { MkPick(color : Color, left : Bag) }
+```
+
+```fable
+function firstInBag(bag : Bag, c : Color, tries : Nat) -> Option<Pick> = switch tries {
+  Z => None;
+  S(t) => switch count(bag, c) {
+    Z => firstInBag(bag, prev(c), t);
+    S(k) => Some(MkPick(c, set(bag, c, k)));
+  };
+}
+```
+
+`firstInBag` returns the chosen color *together with* the bag it leaves, taken out by the same
+`S(k)` match. There is no separate "take" that could be called on an empty slot.
+
+```fable
+function rearrangeAcc(pos : Color, bag : Bag, fuel : List<Color>, acc : List<Color>) -> List<Color> =
+  switch fuel {
+    Nil => reverse(acc);
+    Cons(x, rest) => switch firstInBag(bag, pos, Six) {
+      None => reverse(acc);
+      Some(p) => rearrangeAcc(p.color, p.left, rest, Cons(p.color, acc));
+    };
+  }
+```
+
+The program itself is the *fuel*: one output instruction per input instruction, and the recursion
+is structural. Note that `firstInBag` never compares distances. It relies on "the one before is
+next-best", which is a different argument from the specification's `dist` comparison. If both
+used the same helper, the certificate would only check the helper against itself.
+
+The answer can only be computed with a proof that `out` follows the trick for *this* program:
+
+```fable
+function longest(program : List<Color>, out : List<Color>,
+                 erased ok : IsTrue(followsTrick(R, bagOf(program), out))) -> Int = travel(out)
+```
+
+```fable
+function answer(program : List<Color>) -> Option<Int> {
+  const out = rearrange(program);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(longest(program, out, ok)), None);
+}
+```
+
+`whenTrue` (Day 1) runs the check, and only if it is `true` hands over the proof `ok`. In the
+optimized JavaScript, `longest` disappears entirely: `answer` becomes
+`whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(travel(out)), None)`. `followsTrick`,
+`rearrangeAcc`, `bagOfAcc` and `firstInBag` all become `while (true)` loops, and a
+200,000-letter program runs in both builds.
+
+## Running part 2
+
+```
+$ fable run day02/part2.fab day02/cases/rybryb
+32 (part 1, not rearranged: 16)
+```
+
+The other examples (`vrvbvg` → 33, `groovyyoyo` → 55, `roygbvroygbvroygbv` → 103) are in
+`day02/cases/` and all match. [`results.md`](results.md) has every case under `fable run` and both
+JavaScript builds. Part 2 imports part 1's `parseProgram`, so it inherits section 7's optimizer
+bug: `cases/not-a-color` crashes the optimized build there too.
+
+## Try breaking part 2
+
+1. **Pick the nearest instead of the furthest** (`next(c)` instead of `prev(c)` in `firstInBag`):
+   `no certified answer`.
+2. **Forget to take the instruction out of the bag** (`bag` instead of `p.left`):
+   `no certified answer`.
+3. **Drop the instructions** (forget `Cons(p.color, acc)`): `no certified answer`.
+4. **Fake the proof** with `trivial`:
+   ```
+   type error: cannot unify Truth with IsTrue(followsTrick(R, bagOf(program), rearrange(program)))
+   ```
+5. **Use a proof about another program**, `longest(program, program, ok)`:
+   ```
+   type error: cannot unify IsTrue(followsTrick(R, bagOf(program), rearrange(program)))
+     with IsTrue(followsTrick(R, bagOf(program), program))
+   ```
+   The proof is about `out`, and only about `out`.
+6. **Make a count negative**, `set(bag, c, -1)`: `cannot unify Int with Nat` (section 8).
+7. **Forget the empty case** in `followsTrick`: `missing case Z` (section 9).
+8. **Forget to move** (`rearrangeAcc(pos, …)` instead of `rearrangeAcc(p.color, …)`): this one prints
+   the right answer, 32 and 6097, and the certificate *accepts* it. That's not a gap: the output is
+   identical. The trick always uses up the colors in the reverse order of the pattern, starting
+   from red (r, v, b, g, y, o), so the choice never depends on where the robot stands. The
+   certificate checks the *result*, and the result is correct. An algorithm can be wrong in a way
+   that doesn't matter, and the certificate is right to let it through.
+
+## What is *not* proven in part 2
+
+- **The specification is trusted**, as in part 1. Weaken it, and a wrong answer gets through: with
+  `Nil => true` instead of `Nil => isEmpty(bag)`, the "drop the instructions" bug above is
+  certified, and prints `0`. Each of the three checks in `followsTrick` is needed.
+- **We certify the trick, not the maximum.** The puzzle asks for the distance of the *greedy*
+  program, so that is what `followsTrick` states. Whether a different order could travel even
+  further is a different question, and nothing here answers it.
+- `noTies` shows the trick's choice is unique, but it is a separate fact: `longest` doesn't use
+  it.
