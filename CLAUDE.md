@@ -10,6 +10,7 @@ programming**.
 fablescript/HITCHHIKER-GUIDE.md   quick reference: read all of it before writing FableScript
 fablescript/HANDBOOK.md           full reference (~21k lines): grep it by section number, don't read it whole
 dayXX/input                       the puzzle input (given)
+dayXX/example                     the example from the puzzle text (we create it)
 dayXX/part1.md                    puzzle text for part 1 (given)
 dayXX/part2.md                    puzzle text for part 2 (appears once part 1 is solved)
 dayXX/part1.fab                   our solution to part 1
@@ -64,7 +65,8 @@ input. If a proof would be impractical, say why in the tutorial rather than faki
 
 ## FableScript gotchas we've hit (verified with fable 0.48.0)
 
-- `===` works only on `Int`. For strings use `eq(a, b)` (prelude) or `isEmptyStr` (`fable:string`).
+- `===` is refused on `String` (`cannot unify String with Int`). Use `eq(a, b)` (prelude) or
+  `isEmptyStr` (`fable:string`).
 - `Int` is a BigInt (exact). Write `5`, never `5n`. `Number` is a double, and the two never mix
   in one operator.
 - Every function needs full parameter annotations. If you omit `-> R` the return type is `Unit`.
@@ -74,6 +76,12 @@ input. If a proof would be impractical, say why in the tutorial rather than faki
 - `Array`/`HashMap`/`HashSet`/`Heap` operations are all `-{IO}->`, so call them with `!`.
 - A function becomes a loop (no stack growth) only when its body is exactly one `return` with
   tail calls. Otherwise use loops or accumulators for long inputs.
+- No nested patterns: `VCons(a, VCons(b, t))` is a parse error. Use nested `switch`es, or the
+  total `head`/`tail` from `fable:vec`.
+- A statement `switch` whose arms fall through (e.g. each arm only `print`s) is refused outside a
+  loop. Use an expression `switch`, e.g. `print(switch x { … })`.
+- `showInt` must be imported (`fable:int`). Only `print`, `strcat` and the four prelude traits
+  need no import.
 - Use typed holes (`?name`) and `fable query goal file.fab@?name` to explore a goal.
 
 Working input skeleton:
