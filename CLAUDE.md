@@ -25,6 +25,9 @@ exact signatures.
 
 ## Workflow for each day
 
+The detailed order of work is in `recipes/solve-day.md`. The local `/solve-day <day> [part1|part2]`
+command (`.claude/commands/`, git-ignored) runs it. Summary:
+
 1. Read `dayXX/part1.md` (or `part2.md`) and look at the shape of `dayXX/input`.
 2. Work out the example from the puzzle text by hand. Use it as the first test, before the real
    input.

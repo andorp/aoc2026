@@ -1,5 +1,8 @@
 # fable build artifacts
 *.js
 
+# local Claude Code config (commands, settings)
+.claude/
+
 # FableScript docs: a local copy, not part of this repository
 fablescript/

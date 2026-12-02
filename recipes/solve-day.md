@@ -1,0 +1,123 @@
+# Recipe: solving a day (part 1 and part 2)
+
+The workflow we used for Day 1, written down so every day goes the same way. `CLAUDE.md` holds the
+project rules: layout, file format and FableScript gotchas. This recipe is the *order of work*.
+Day 1 (`day01/`) is the worked example for every step.
+
+---
+
+## Part 1
+
+### 1. Read and get a reference answer
+
+1. Read `dayXX/part1.md`, and look at the input: `head dayXX/input`, `wc -l`, the trailing newline.
+2. Save the puzzle's example as `dayXX/example`, exactly as the puzzle text gives it.
+3. **Compute a reference answer outside FableScript** when it is cheap (shell, `awk`, a few lines of
+   Python). Day 1 used `sort | uniq -c | sort -rn`. The reference answer lets us trust the
+   FableScript result, and it shows edge cases early. Day 1's reference showed whether third place
+   was tied.
+4. Look for what the puzzle *assumes* but doesn't say: ties, empty input, fewer elements than
+   asked for, uniqueness. Those assumptions are what the certificate will check.
+
+### 2. Design: decide what the types guarantee
+
+Split the program in two:
+
+- **Plain effectful code** (`-{IO}->`, `HashMap`, `Array`) for parsing and counting. Nothing there
+  needs a proof.
+- **A pure, certified core.** Ask which invariants we can put in the types:
+  - **Fixed sizes as indices.** If the puzzle fixes a number ("the three …"), use `Vec<A>[n]` with
+    a `Nat` index (`const Three : Nat = S(S(S(Z)))`, `function Board() -> Type`). Use `Nat`, not
+    `Int`: only `Nat` lets the checker refute impossible cases. With a `Nat` index, `head`/`tail`
+    are total.
+  - **The answer as a certified function.** Write the puzzle's question as a `Bool` check on the
+    result (`isTopThree(es, b)`). Make the answer function require
+    `erased ok : IsTrue(check(...))`, and produce the proof with `whenTrue(check, (ok) => …, None)`.
+    The algorithm itself can stay unproven: a bug in it gives a refusal (`None`), never a wrong
+    number. This is a **certifying algorithm**.
+  - **What can't be proven:** facts about `<`/`>` on unknown `Int`s don't reduce. Check them at run
+    time inside the certificate instead (Day 1 part 2's `strict`).
+
+### 3. Write `dayXX/part1.fab`
+
+Use the format in `CLAUDE.md` ("Solution file format"):
+
+1. Header: what it computes, and how to run it on `dayXX/example` and `dayXX/input`.
+2. A `READING THE CHALLENGE (dayXX/part1.md)` block that maps the quoted key sentences to the
+   code sections, and names each assumption the program checks. Don't paste the full puzzle text.
+3. A `Challenge:` note above every definition, quoting the sentence that makes it necessary (or
+   saying it is a helper the puzzle doesn't ask for directly).
+4. `main` takes the input path as its first argument and defaults to `dayXX/input`.
+
+Iterate with `fable check dayXX/part1.fab`. When the checker refuses something, look it up in
+`fablescript/HITCHHIKER-GUIDE.md`, then the same section number in `HANDBOOK.md`. Things we hit on
+Day 1: no nested patterns, no `===` on `String`, a statement `switch` can't fall through outside a
+loop, `showInt` needs an import.
+
+### 4. Verify
+
+1. `fable run dayXX/part1.fab dayXX/example` must print the puzzle's example answer.
+2. `fable run dayXX/part1.fab dayXX/input` must match the reference answer from step 1.
+3. Run edge-case inputs in the scratchpad (a tie, too few elements). They must give a refusal, not
+   a number.
+4. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
+   example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
+   introduce a logic bug that the types can't see. Record the *real* error messages for the
+   tutorial. If a variant gives a wrong answer silently, that is a gap: strengthen the certificate
+   and run the variant again. Day 1 part 2 found its `strict` condition this way.
+
+### 5. Write the tutorial: `dayXX/README.md`
+
+Follow the "Tutorial style" section of `CLAUDE.md`: the puzzle in one or two sentences, the plan,
+and today's one or two dependent-types ideas. Build up the code step by step and explain what each
+type guarantees. Then running it, "Try breaking it" with the real messages, and "What is *not*
+proven", stated honestly.
+
+Every ```` ```fable ```` snippet must be a copy of the running code. Check it with a script: every
+non-blank snippet line must appear in the `.fab` file (Day 1 used a short Python loop).
+
+### 6. Hand over
+
+Report the answer, and remind the user that **they** submit it. Commit only when asked. Add any new
+FableScript gotchas to `CLAUDE.md`.
+
+---
+
+## Part 2
+
+`dayXX/part2.md` appears after part 1 is submitted.
+
+### 1. Read and get a reference answer
+
+Same as part 1: the example answer from the text, plus a reference from the shell.
+
+### 2. Find what changes, and what breaks
+
+Part 2 is usually part 1 with one thing changed: the order, the size, or the rule. Before editing,
+ask **which of part 1's design choices relied on the thing that changed**. On Day 1, the count-0
+placeholders worked only for "most common". For "least common" they would win every place, so
+part 2 needed a design without placeholders.
+
+### 3. Reuse, and make the changed thing a parameter
+
+- Add `export { … }` at the end of `part1.fab` for the shared pieces (parsing, data types, total
+  readers), and `import { … } from "./part1.fab"` in `part2.fab`. Part 1 must keep compiling and
+  giving the same answer.
+- Make the thing that changed a **parameter** (Day 1: `better : (Int, Int) -> Bool`). The
+  certificate takes the parameter too, so the proof's type names it, and a proof for one setting
+  can't be used for another.
+- As a cross-check, let `part2.fab`'s `main` also compute part 1's answer through the generic code.
+
+### 4. Write, verify, break, document
+
+Repeat part 1's steps 3–5 for `part2.fab`:
+
+- The same file format, with its own `READING THE CHALLENGE (dayXX/part2.md)` block.
+- Run it on the example, the input (matching the reference), the edge cases, and broken variants.
+- Append a `# Part 2` section to `dayXX/README.md`. Explain why part 1 didn't carry over directly,
+  what is new in the types, the breakage experiments, and the limits.
+
+### 5. Hand over
+
+Report the answer for the user to submit, update `CLAUDE.md` with new gotchas, and commit/push when
+asked. `origin` uses the `github-andorp` SSH alias.
