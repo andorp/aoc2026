@@ -51,6 +51,17 @@ Stay pragmatic. Parsing and heavy I/O can stay in plain effectful code (`-{IO}->
 `HashMap`). Certify the core algorithm, and keep the solution fast enough to run on the real
 input. If a proof would be impractical, say why in the tutorial rather than faking it.
 
+### Solution file format (`dayXX/partN.fab`)
+
+Follow `day01/part1.fab`:
+
+- A short header: what the part computes, and how to run it on the example and the input.
+- A `READING THE CHALLENGE` comment block. It maps the puzzle's key sentences (quoted) to the parts
+  of the code that handle them, and notes any assumption the puzzle makes that the program checks
+  instead. Don't paste the full puzzle text into the file.
+- Above each definition, a `Challenge:` note quoting the sentence that makes it necessary, or
+  saying it is a helper the challenge doesn't ask for directly.
+
 ### Tutorial style (`dayXX/README.md`)
 
 - Open with the puzzle in a sentence or two, then the plan.

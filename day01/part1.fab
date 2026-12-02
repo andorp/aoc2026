@@ -1,9 +1,28 @@
-// Day 1, part 1 — the three most common IDs, multiplied.
+// Day 1, part 1: the three most common IDs, multiplied.
 //
 //   fable run day01/part1.fab day01/example   # 186276
 //   fable run day01/part1.fab day01/input
 //
-// The tutorial is day01/README.md.
+// The tutorial is day01/README.md. Each definition below has a "Challenge:"
+// note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day01/part1.md)
+// ===========================================================================
+//
+// Stripped of the story, the task has four parts, and the program follows them:
+//
+//   (a) "a list of each container's ID number"      -> parse one Int per line   (section 2)
+//   (b) "the three most common IDs"                 -> count each ID            (section 2)
+//                                                      rank by count, keep 3    (section 1)
+//   (c) "the three IDs which appear most often"     -> state precisely what a
+//                                                      correct top three is     (section 3)
+//   (d) "multiply together the three IDs"           -> the product, allowed
+//                                                      only with proof of (c)   (section 3)
+//
+// The text takes it for granted that exactly three IDs stand out. The program
+// does not: if there is a tie for third place, it refuses to answer rather than
+// pick one arbitrarily.
 
 import { readText } from "fable:fs"
 import { args } from "fable:env"
@@ -20,16 +39,31 @@ import { IsTrue, whenTrue } from "fable:prop"
 // 1. Entries and the leaderboard
 // ---------------------------------------------------------------------------
 
+// Challenge: "identify the three most common IDs in the list".
+// "Most common" compares IDs by how often they occur, so we keep each ID
+// together with its count. The answer needs the `id`; the ranking needs the
+// `count`.
 data Entry { MkEntry(id : Int, count : Int) }
 
+// Challenge: "the THREE most common IDs".
+// The number three is fixed by the puzzle, so we put it in the type. A Board is
+// a vector of exactly three entries. Code that would build a board of two or
+// four places does not compile (see the tutorial's "Try breaking it").
+// It is a Peano `Nat` rather than an `Int` so that the checker can rule out the
+// empty case when we read the places back (section 3).
 const Three : Nat = S(S(S(Z)));
 function Board() -> Type { return Vec<Entry>[Three]; }
 
-// `e` takes a place from `h` only by strictly beating it.
+// Challenge: "which appear most often". An entry ranks higher when its count
+// is higher. `e` takes a place from `h` only by STRICTLY beating it; equal
+// counts are a tie, and the puzzle does not say how to break ties (section 3
+// refuses to answer in that case).
 function beats(e : Entry, h : Entry) -> Bool { return e.count > h.count; }
 
-// Push `x` onto the front and drop the last element.
-// The type says the length stays `k`.
+// Not in the challenge directly. It follows from keeping only three places:
+// when a new entry takes a place, everyone below moves down one and the last
+// one falls off the board. `push` puts `x` at the front and drops the last
+// element. The type says the length stays `k`, so the board can never grow.
 function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
   return switch v {
     VNil => VNil;                                // k = Z: nothing to keep, x falls off
@@ -37,7 +71,9 @@ function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
   };
 }
 
-// Insert `e` into a board sorted by descending count, still `k` long.
+// Challenge: "the three most common IDs", found in ONE pass. `insert` walks
+// the board, which is sorted by descending count, finds `e`'s place and pushes
+// the rest down. The result is still `k` long.
 function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
   return switch v {
     VNil => VNil;
@@ -45,8 +81,10 @@ function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
   };
 }
 
-// One pass over all entries. The starting board holds placeholders with
-// count 0, which every real entry (count >= 1) beats.
+// Challenge: "Analyze your list of IDs". We rank every counted ID. Sorting the
+// whole list would also work, but we only ever need the top three. The
+// starting board holds placeholders with count 0; every real ID occurs at
+// least once, so it beats them.
 function rank(es : List<Entry>) -> Board() {
   return foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es);
 }
@@ -55,6 +93,9 @@ function rank(es : List<Entry>) -> Board() {
 // 2. Parsing and counting (plain effectful code)
 // ---------------------------------------------------------------------------
 
+// Challenge: "a list of each container's ID number (your puzzle input)", and
+// the example shows one number per line. So: split on newlines, skip blank
+// lines (the file ends with a newline), and parse each line as an Int.
 effect function parseIds(txt : String) -{IO}-> List<Int> {
   let acc : List<Int> = Nil;
   for (line of stringSplit(txt, "\n")) {
@@ -65,7 +106,10 @@ effect function parseIds(txt : String) -{IO}-> List<Int> {
   return acc;
 }
 
-// One entry per distinct ID, with how often it occurs.
+// Challenge: "the three most common IDs". We count how often each distinct ID
+// occurs. In the example, 57 appears 6 times, 43 5 times and 76 4 times.
+// A HashMap makes this a single pass. This part is plain effectful code;
+// nothing about counting needs a proof.
 effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
   const counts = hashMapNew<Int, Int>()!;
   for (id of ids) {
@@ -82,24 +126,32 @@ effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
 // 3. The specification, and the certified answer
 // ---------------------------------------------------------------------------
 
-// Places on the board. `head`/`tail` from fable:vec are TOTAL: they demand a
-// vector of length S(k), and a Board's length Three = S(S(S(Z))) always fits.
+// Challenge: "multiply together the THREE IDs". We need to read places 1, 2
+// and 3 back off the board. `head`/`tail` from fable:vec are TOTAL: they demand
+// a vector of length S(k), and a Board's length Three = S(S(S(Z))) always
+// fits. So there is no "what if the board is empty" case to handle.
 function first(b : Board()) -> Entry  { return head(b); }
 function second(b : Board()) -> Entry { return head(tail(b)); }
 function third(b : Board()) -> Entry  { return head(tail(tail(b))); }
 
+// Helpers for the specification below: is an entry part of the input, and is
+// an ID on the podium.
 function sameEntry(x : Entry, y : Entry) -> Bool { return x.id === y.id && x.count === y.count; }
 function occursIn(x : Entry, es : List<Entry>) -> Bool { return any((e : Entry) => sameEntry(x, e), es); }
 function onPodium(e : Entry, b : Board()) -> Bool {
   return e.id === first(b).id || e.id === second(b).id || e.id === third(b).id;
 }
 
-// The puzzle's question, written as a checkable statement about the board `b`
+// Challenge: "the three IDs which appear most often", stated precisely.
+// The sentence has three parts, and each becomes one check on the board `b`
 // and the counted entries `es`:
-//   - the three places come from the input,
-//   - they are three different IDs,
-//   - every other ID occurs strictly less often than each of them.
-// The last condition also rules out a tie for third place.
+//   - "IDs ... in the list":  the three places come from the input  (genuine)
+//   - "the THREE IDs":        they are three different IDs           (distinct)
+//   - "appear MOST OFTEN":    every other ID occurs strictly less often
+//                             than each of them                      (beaten)
+// "Strictly" matters. The puzzle assumes three IDs clearly stand out. If 3rd
+// and 4th place were tied, "the three most common" would not be well defined,
+// and this check fails rather than letting us pick one arbitrarily.
 function isTopThree(es : List<Entry>, b : Board()) -> Bool {
   const a = first(b);
   const c2 = second(b);
@@ -112,25 +164,36 @@ function isTopThree(es : List<Entry>, b : Board()) -> Bool {
   return genuine && distinct && beaten;
 }
 
-// The product can only be asked for together with a proof that `b` really is
-// the top three of `es`. The proof is erased: it costs nothing at runtime.
+// Challenge: "What do you get if you multiply together the three IDs which
+// appear most often?" This is the answer, and its signature says WHICH three
+// IDs: it can only be called with a proof `ok` that `b` passes `isTopThree`
+// for these very `es`. The proof is erased: it costs nothing at runtime.
 function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int {
   return first(b).id * second(b).id * third(b).id;
 }
 
-// The one place a proof is produced: `whenTrue` runs the check and passes the
-// proof to the continuation only on success.
+// Putting it together: rank the entries, check the result against the
+// challenge's definition, and only on success compute the product.
+// `whenTrue` is the one place a proof is produced: it runs the check and passes
+// the proof to the continuation only on success. Otherwise there is no answer
+// (`None`), which is better than a wrong one.
 function answer(es : List<Entry>) -> Option<Int> {
   const b = rank(es);
   return whenTrue(isTopThree(es, b), (ok) => Some(podiumProduct(es, b, ok)), None);
 }
 
 // ---------------------------------------------------------------------------
+// 4. Running it
+// ---------------------------------------------------------------------------
 
+// Not needed for the answer. Printing the board lets us compare against the
+// example: "the three most common IDs are 76, 57, and 43".
 effect function showBoard(b : Board()) -{IO}-> Unit {
   for (e of toList(b)) { print(strcat(strcat(showInt(e.id), " x"), showInt(e.count))); }
 }
 
+// The input path is the first argument, so the same program runs on the
+// example (expected "186276") and on the real input.
 effect function main() -{IO}-> Unit {
   const path = switch args()! { Cons(p, rest) => p; Nil => "day01/input"; };
   const txt = switch readText(path)! { Some(t) => t; None => ""; };

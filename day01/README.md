@@ -24,6 +24,9 @@ fable run day01/part1.fab day01/example   # 186276
 fable run day01/part1.fab day01/input
 ```
 
+`part1.fab` opens with a short reading of the challenge that maps its key sentences to the code. Each
+definition carries a `Challenge:` note quoting the sentence that makes it necessary.
+
 ---
 
 ## 1. A board that cannot change size
