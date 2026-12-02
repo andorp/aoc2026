@@ -1,0 +1,5 @@
+# fable build artifacts
+*.js
+
+# FableScript docs: a local copy, not part of this repository
+fablescript/
