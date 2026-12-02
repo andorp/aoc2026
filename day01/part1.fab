@@ -52,42 +52,37 @@ data Entry { MkEntry(id : Int, count : Int) }
 // It is a Peano `Nat` rather than an `Int` so that the checker can rule out the
 // empty case when we read the places back (section 3).
 const Three : Nat = S(S(S(Z)));
-function Board() -> Type { return Vec<Entry>[Three]; }
+function Board() -> Type = Vec<Entry>[Three]
 
 // Challenge: "which appear most often". An entry ranks higher when its count
 // is higher. `e` takes a place from `h` only by STRICTLY beating it; equal
 // counts are a tie, and the puzzle does not say how to break ties (section 3
 // refuses to answer in that case).
-function beats(e : Entry, h : Entry) -> Bool { return e.count > h.count; }
+function beats(e : Entry, h : Entry) -> Bool = e.count > h.count
 
 // Not in the challenge directly. It follows from keeping only three places:
 // when a new entry takes a place, everyone below moves down one and the last
 // one falls off the board. `push` puts `x` at the front and drops the last
 // element. The type says the length stays `k`, so the board can never grow.
-function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return switch v {
-    VNil => VNil;                                // k = Z: nothing to keep, x falls off
-    VCons(h, t) => VCons(x, push(h, t));         // k = S(m): x takes h's slot, h moves down
-  };
+function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] = switch v {
+  VNil => VNil;                                // k = Z: nothing to keep, x falls off
+  VCons(h, t) => VCons(x, push(h, t));         // k = S(m): x takes h's slot, h moves down
 }
 
 // Challenge: "the three most common IDs", found in ONE pass. `insert` walks
 // the board, which is sorted by descending count, finds `e`'s place and pushes
 // the rest down. The result is still `k` long.
-function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return switch v {
-    VNil => VNil;
-    VCons(h, t) => beats(e, h) ? VCons(e, push(h, t)) : VCons(h, insert(e, t));
-  };
+function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] = switch v {
+  VNil => VNil;
+  VCons(h, t) => beats(e, h) ? VCons(e, push(h, t)) : VCons(h, insert(e, t));
 }
 
 // Challenge: "Analyze your list of IDs". We rank every counted ID. Sorting the
 // whole list would also work, but we only ever need the top three. The
 // starting board holds placeholders with count 0; every real ID occurs at
 // least once, so it beats them.
-function rank(es : List<Entry>) -> Board() {
-  return foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es);
-}
+function rank(es : List<Entry>) -> Board() =
+  foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es)
 
 // ---------------------------------------------------------------------------
 // 2. Parsing and counting (plain effectful code)
@@ -130,17 +125,16 @@ effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
 // and 3 back off the board. `head`/`tail` from fable:vec are TOTAL: they demand
 // a vector of length S(k), and a Board's length Three = S(S(S(Z))) always
 // fits. So there is no "what if the board is empty" case to handle.
-function first(b : Board()) -> Entry  { return head(b); }
-function second(b : Board()) -> Entry { return head(tail(b)); }
-function third(b : Board()) -> Entry  { return head(tail(tail(b))); }
+function first(b : Board()) -> Entry  = head(b)
+function second(b : Board()) -> Entry = head(tail(b))
+function third(b : Board()) -> Entry  = head(tail(tail(b)))
 
 // Helpers for the specification below: is an entry part of the input, and is
 // an ID on the podium.
-function sameEntry(x : Entry, y : Entry) -> Bool { return x.id === y.id && x.count === y.count; }
-function occursIn(x : Entry, es : List<Entry>) -> Bool { return any((e : Entry) => sameEntry(x, e), es); }
-function onPodium(e : Entry, b : Board()) -> Bool {
-  return e.id === first(b).id || e.id === second(b).id || e.id === third(b).id;
-}
+function sameEntry(x : Entry, y : Entry) -> Bool = x.id === y.id && x.count === y.count
+function occursIn(x : Entry, es : List<Entry>) -> Bool = any((e : Entry) => sameEntry(x, e), es)
+function onPodium(e : Entry, b : Board()) -> Bool =
+  e.id === first(b).id || e.id === second(b).id || e.id === third(b).id
 
 // Challenge: "the three IDs which appear most often", stated precisely.
 // The sentence has three parts, and each becomes one check on the board `b`
@@ -168,9 +162,8 @@ function isTopThree(es : List<Entry>, b : Board()) -> Bool {
 // appear most often?" This is the answer, and its signature says WHICH three
 // IDs: it can only be called with a proof `ok` that `b` passes `isTopThree`
 // for these very `es`. The proof is erased: it costs nothing at runtime.
-function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int {
-  return first(b).id * second(b).id * third(b).id;
-}
+function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int =
+  first(b).id * second(b).id * third(b).id
 
 // Putting it together: rank the entries, check the result against the
 // challenge's definition, and only on success compute the product.

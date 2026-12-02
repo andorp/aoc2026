@@ -35,7 +35,7 @@ definition carries a `Challenge:` note quoting the sentence that makes it necess
 data Entry { MkEntry(id : Int, count : Int) }
 
 const Three : Nat = S(S(S(Z)));
-function Board() -> Type { return Vec<Entry>[Three]; }
+function Board() -> Type = Vec<Entry>[Three]
 ```
 
 Two things to notice:
@@ -53,11 +53,9 @@ When a new entry beats someone, everyone below moves down one place and the last
 That step is `push`: put `x` at the front and drop the last element.
 
 ```fable
-function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return switch v {
-    VNil => VNil;                                // k = Z: nothing to keep, x falls off
-    VCons(h, t) => VCons(x, push(h, t));         // k = S(m): x takes h's slot, h moves down
-  };
+function push<k : Nat>(x : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] = switch v {
+  VNil => VNil;                                // k = Z: nothing to keep, x falls off
+  VCons(h, t) => VCons(x, push(h, t));         // k = S(m): x takes h's slot, h moves down
 }
 ```
 
@@ -76,16 +74,13 @@ type is narrowed along with it.
 or moves on to the next place. `rank` folds `insert` over all the entries:
 
 ```fable
-function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return switch v {
-    VNil => VNil;
-    VCons(h, t) => beats(e, h) ? VCons(e, push(h, t)) : VCons(h, insert(e, t));
-  };
+function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] = switch v {
+  VNil => VNil;
+  VCons(h, t) => beats(e, h) ? VCons(e, push(h, t)) : VCons(h, insert(e, t));
 }
 
-function rank(es : List<Entry>) -> Board() {
-  return foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es);
-}
+function rank(es : List<Entry>) -> Board() =
+  foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es)
 ```
 
 `k` is written in angle brackets, so it is an **implicit** argument (§18). The checker infers it
@@ -121,9 +116,9 @@ like `rank(es)` inside a type.
 Reading the places back is easy, because `fable:vec`'s `head` and `tail` are **total**:
 
 ```fable
-function first(b : Board()) -> Entry  { return head(b); }
-function second(b : Board()) -> Entry { return head(tail(b)); }
-function third(b : Board()) -> Entry  { return head(tail(tail(b))); }
+function first(b : Board()) -> Entry  = head(b)
+function second(b : Board()) -> Entry = head(tail(b))
+function third(b : Board()) -> Entry  = head(tail(tail(b)))
 ```
 
 Their library signatures are:
@@ -166,9 +161,8 @@ were tied, "the three most common IDs" would not be well defined, and the check 
 Now make that statement a **precondition in the type** of the function that computes the answer:
 
 ```fable
-function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int {
-  return first(b).id * second(b).id * third(b).id;
-}
+function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int =
+  first(b).id * second(b).id * third(b).id
 ```
 
 `IsTrue` (from `fable:prop`) turns a `Bool` into a proposition:
@@ -304,8 +298,8 @@ no matter how it was built.
 ## The order is a parameter
 
 ```fable
-function fewer(a : Int, b : Int) -> Bool { return a < b; }   // part 2
-function more(a : Int, b : Int) -> Bool  { return a > b; }   // part 1, as a check
+function fewer(a : Int, b : Int) -> Bool = a < b   // part 2
+function more(a : Int, b : Int) -> Bool  = a > b   // part 1, as a check
 ```
 
 Everything below takes `better : (Int, Int) -> Bool`. `main` runs the same code with `more` and
@@ -317,11 +311,9 @@ To seed the board without placeholders, we need to insert into a board that isn'
 that it gets longer:
 
 ```fable
-function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] {
-  return switch v {
-    VNil => VCons(e, VNil);
-    VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
-  };
+function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switch v {
+  VNil => VCons(e, VNil);
+  VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
 }
 ```
 
@@ -333,18 +325,15 @@ that arm.
 ## `dropLast`, and insertion as "grow, then drop"
 
 ```fable
-function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] {
-  return switch v {
-    VCons(h, t) => switch t {
-      VNil => VNil;                              // k = Z: h was the last one
-      VCons(h2, t2) => VCons(h, dropLast(t));    // k = S(m): keep h, drop from the rest
-    };
+function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] = switch v {
+  VCons(h, t) => switch t {
+    VNil => VNil;                              // k = Z: h was the last one
+    VCons(h2, t2) => VCons(h, dropLast(t));    // k = S(m): keep h, drop from the rest
   };
 }
 
-function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return dropLast(grow(better, e, v));
-}
+function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] =
+  dropLast(grow(better, e, v))
 ```
 
 `dropLast` accepts only a vector of length `S(k)`. The outer `switch` therefore has no `VNil` arm:
@@ -357,18 +346,16 @@ is plain from the types: `S(k)` after `grow`, `k` after `dropLast`.
 ## Seeding: counting to three in the type
 
 ```fable
-function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> {
-  return switch es {
+function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> = switch es {
+  Nil => None;
+  Cons(e0, r0) => switch r0 {
     Nil => None;
-    Cons(e0, r0) => switch r0 {
+    Cons(e1, r1) => switch r1 {
       Nil => None;
-      Cons(e1, r1) => switch r1 {
-        Nil => None;
-        Cons(e2, rest) => Some(foldl(
-          (bd : Board(), e : Entry) => insert(better, e, bd),
-          grow(better, e2, grow(better, e1, grow(better, e0, VNil))),
-          rest));
-      };
+      Cons(e2, rest) => Some(foldl(
+        (bd : Board(), e : Entry) => insert(better, e, bd),
+        grow(better, e2, grow(better, e1, grow(better, e0, VNil))),
+        rest));
     };
   };
 }

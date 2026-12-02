@@ -1,5 +1,6 @@
-# fable build artifacts
+# fable build artifacts, except the optimized per-day builds kept for inspection
 *.js
+!day*/js/*.js
 
 # local Claude Code config (commands, settings)
 .claude/

@@ -46,55 +46,48 @@ import { Entry, MkEntry, Board, parseIds, countIds, first, second, third, occurs
 // is which of two counts is better, so the comparison becomes a parameter. It
 // must be STRICT (false on equal counts): equal counts are a tie, and a tie is
 // never "better".
-function fewer(a : Int, b : Int) -> Bool { return a < b; }   // part 2
-function more(a : Int, b : Int) -> Bool  { return a > b; }   // part 1, as a check
+function fewer(a : Int, b : Int) -> Bool = a < b   // part 2
+function more(a : Int, b : Int) -> Bool  = a > b   // part 1, as a check
 
 // Not in the challenge directly: to build a board without placeholders we must
 // be able to add an entry to a board that is not full yet. `grow` inserts `e`
 // at its place by `better` and makes the board ONE LONGER. The type says so:
 // Vec[k] in, Vec[S(k)] out.
-function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] {
-  return switch v {
-    VNil => VCons(e, VNil);
-    VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
-  };
+function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switch v {
+  VNil => VCons(e, VNil);
+  VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
 }
 
 // Not in the challenge directly: drop the last place. The type only accepts a
 // non-empty vector (length S(k)), so there is always something to drop and no
 // empty case to handle.
-function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] {
-  return switch v {
-    VCons(h, t) => switch t {
-      VNil => VNil;                              // k = Z: h was the last one
-      VCons(h2, t2) => VCons(h, dropLast(t));    // k = S(m): keep h, drop from the rest
-    };
+function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] = switch v {
+  VCons(h, t) => switch t {
+    VNil => VNil;                              // k = Z: h was the last one
+    VCons(h2, t2) => VCons(h, dropLast(t));    // k = S(m): keep h, drop from the rest
   };
 }
 
 // Challenge: "the THREE ... IDs". Once the board is full, a new entry takes a
 // place and the worst one falls off. That is grow-then-drop, and the types show
 // why the length is preserved: S(k) after growing, k after dropping.
-function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
-  return dropLast(grow(better, e, v));
-}
+function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] =
+  dropLast(grow(better, e, v))
 
 // Challenge: "Analyze your list of IDs again". Seed the board with the first
 // three real entries, grown from the empty vector, so its length goes
 // Z -> S(Z) -> S(S(Z)) -> S(S(S(Z))), exactly a Board. Then insert the rest.
 // With fewer than three distinct IDs there is no top three: `None`.
-function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> {
-  return switch es {
+function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> = switch es {
+  Nil => None;
+  Cons(e0, r0) => switch r0 {
     Nil => None;
-    Cons(e0, r0) => switch r0 {
+    Cons(e1, r1) => switch r1 {
       Nil => None;
-      Cons(e1, r1) => switch r1 {
-        Nil => None;
-        Cons(e2, rest) => Some(foldl(
-          (bd : Board(), e : Entry) => insert(better, e, bd),
-          grow(better, e2, grow(better, e1, grow(better, e0, VNil))),
-          rest));
-      };
+      Cons(e2, rest) => Some(foldl(
+        (bd : Board(), e : Entry) => insert(better, e, bd),
+        grow(better, e2, grow(better, e1, grow(better, e0, VNil))),
+        rest));
     };
   };
 }
@@ -103,9 +96,8 @@ function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> 
 // 2. The specification, and the certified answer
 // ---------------------------------------------------------------------------
 
-function onPodium(e : Entry, b : Board()) -> Bool {
-  return e.id === first(b).id || e.id === second(b).id || e.id === third(b).id;
-}
+function onPodium(e : Entry, b : Board()) -> Bool =
+  e.id === first(b).id || e.id === second(b).id || e.id === third(b).id
 
 // Challenge: "the three IDs which appear least often", stated precisely, with
 // "least" as the parameter `better`:
@@ -142,19 +134,18 @@ function podiumProduct(better : (Int, Int) -> Bool, es : List<Entry>, b : Board(
 }
 
 // Rank, check against the specification, and only on success multiply.
-function answer(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Int> {
-  return switch rank(better, es) {
-    None => None;
-    Some(b) => whenTrue(isBestThree(better, es, b), (ok) => Some(podiumProduct(better, es, b, ok)), None);
-  };
+function answer(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Int> = switch rank(better, es) {
+  None => None;
+  Some(b) => whenTrue(isBestThree(better, es, b), (ok) => Some(podiumProduct(better, es, b, ok)), None);
 }
 
 // ---------------------------------------------------------------------------
 // 3. Running it
 // ---------------------------------------------------------------------------
 
-function showAnswer(r : Option<Int>) -> String {
-  return switch r { Some(n) => showInt(n); None => "no certified answer"; };
+function showAnswer(r : Option<Int>) -> String = switch r {
+  Some(n) => showInt(n);
+  None => "no certified answer";
 }
 
 // Not needed for the answer. Printing the board lets us compare against the

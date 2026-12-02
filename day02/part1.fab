@@ -1,0 +1,187 @@
+// Day 2, part 1: how far does the robot travel along the colored waypoints?
+//
+//   fable run day02/part1.fab day02/example   # 16
+//   fable run day02/part1.fab day02/input
+//
+// The tutorial is day02/README.md. Each definition below has a "Challenge:"
+// note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day02/part1.md)
+// ===========================================================================
+//
+// Stripped of the story, the task has five parts, and the program follows them:
+//
+//   (a) "a repeating pattern of six colors: red (r), orange (o), yellow (y),
+//        green (g), blue (b), and violet (v)"
+//                                   -> a datatype of six colors and the cycle
+//                                      r -> o -> y -> g -> b -> v -> r    (section 1)
+//   (b) "always goes to the very next waypoint of the indicated color"
+//                                   -> a SPECIFICATION of a correct distance:
+//                                      walk one waypoint at a time, and the
+//                                      first one of that color is where we stop (section 2)
+//   (c) "travel a distance of 1 ... a distance of 6"
+//                                   -> a fast formula for the distance, PROVEN
+//                                      to meet the specification for all
+//                                      36 pairs of colors                 (section 2)
+//   (d) "follow a long series of colorful waypoints"
+//                                   -> a trip type whose legs must join end
+//                                      to start                            (section 4)
+//   (e) "Starting at a red waypoint, what distance would the program cause
+//        the robot to travel?"     -> parse the program, plan the trip from
+//                                      red, sum its legs                   (sections 3, 4)
+//
+// The puzzle takes for granted that the program contains only the six color
+// letters. The program does not: any other character gives no answer.
+
+import { readText } from "fable:fs"
+import { args } from "fable:env"
+import { stringSplit, trim } from "fable:string"
+import { showInt } from "fable:int"
+import { List, Cons, Nil, reverse } from "fable:list"
+import { Option, None, Some } from "fable:option"
+import { Nat, natIsZero, intToNat, natToInt } from "fable:nat"
+import { IsTrue, trivial } from "fable:prop"
+
+// ---------------------------------------------------------------------------
+// 1. Colors and the waypoint cycle
+// ---------------------------------------------------------------------------
+
+// Challenge: "a repeating pattern of six colors". Exactly six values, so a
+// datatype with six constructors. Unlike a String or an Int, it cannot hold a
+// seventh color, and a `switch` on it must cover all six. `has <Eq>` asks the
+// compiler to write `eq` for colors (two colors are equal when they are the
+// same constructor), so we don't write a comparison by hand.
+data Color { R | O | Y | G | B | V } has <Eq>
+
+// Challenge: "roygbvroygbv...". The position of each color within one round
+// of the pattern, 0 to 5.
+function index(c : Color) -> Int = switch c { R => 0; O => 1; Y => 2; G => 3; B => 4; V => 5; }
+
+// Challenge: the pattern repeats, so after violet comes red again. `next` is
+// one step along the waypoints.
+function next(c : Color) -> Color = switch c { R => O; O => Y; Y => G; G => B; B => V; V => R; }
+
+// ---------------------------------------------------------------------------
+// 2. The distance: specification, formula, and proof
+// ---------------------------------------------------------------------------
+
+// Challenge: "The robot always goes to the very next waypoint of the indicated
+// color." This is the specification, written as literally as we can: starting
+// at `c`, walk `n` waypoints one at a time. The walk is right when we land on
+// `b` after exactly `n` steps and on no earlier step. `n` is a Nat, and `Z` is
+// never right: the robot always moves (an instruction "r" at a red waypoint
+// travels 6, not 0).
+function arrivesFirst(c : Color, b : Color, n : Nat) -> Bool = switch n {
+  Z => false;
+  S(m) => eq(next(c), b) ? natIsZero(m) : arrivesFirst(next(c), b, m);
+}
+
+// Challenge: "an instruction of o would cause it to travel a distance of 1 ...
+// an instruction of r would cause it to travel a distance of 6". Rather than
+// walk, we compute the distance from the two positions in the pattern:
+// ((to - from - 1) mod 6) + 1, which lies between 1 and 6. Shifting by one
+// before and after `mod` makes the same color cost 6 rather than 0. We write
+// `- 1` as `+ 5` so that the left side of `%` is never negative (FableScript's
+// `%`, like JavaScript's, keeps the sign of the left side).
+function dist(a : Color, b : Color) -> Int = (index(b) - index(a) + 5) % 6 + 1
+
+// The formula is easy to get wrong by one, so we PROVE it meets the
+// specification, for every pair of colors. The proof is a case split on both
+// colors: 6 x 6 = 36 cases, written as two or-patterns. In each case both
+// colors are known constructors, so the checker can EVALUATE
+// `arrivesFirst(a, b, intToNat(dist(a, b)))` all the way to `true`, which turns
+// the goal `IsTrue(...)` into `Truth`, and `trivial` proves that. If the
+// formula were wrong for even one pair, the checker would reject that case and
+// name the pair. This is proof by exhaustive computation, done once at compile
+// time.
+function distCorrect(a : Color, b : Color) -> IsTrue(arrivesFirst(a, b, intToNat(dist(a, b)))) = switch a {
+  R | O | Y | G | B | V => switch b { R | O | Y | G | B | V => trivial; };
+}
+
+// Challenge: "travel a distance of ...". One leg of the trip from `a` to `b`:
+// the distance `n` TOGETHER WITH a proof that it is the right one. The type of
+// the field `ok` mentions the field `n`, so a leg cannot hold a distance with
+// a proof about some other distance. (This is a dependent pair, packaged as a
+// datatype.) The proof field is `erased`: it is checked at compile time and
+// removed from the emitted code, so at run time a leg is just its distance.
+data Leg<a : Color, b : Color> { MkLeg(n : Nat, erased ok : IsTrue(arrivesFirst(a, b, n))) }
+
+function leg(a : Color, b : Color) -> Leg<a, b> = MkLeg(intToNat(dist(a, b)), distCorrect(a, b))
+
+// ---------------------------------------------------------------------------
+// 3. Parsing the program
+// ---------------------------------------------------------------------------
+
+// Challenge: "red (r), orange (o), yellow (y), green (g), blue (b), and violet
+// (v)". The letter for each color. Any other letter is not a color: `None`.
+function parseColor(s : String) -> Option<Color> =
+  eq(s, "r") ? Some(R) : eq(s, "o") ? Some(O) : eq(s, "y") ? Some(Y) :
+  eq(s, "g") ? Some(G) : eq(s, "b") ? Some(B) : eq(s, "v") ? Some(V) : None
+
+// Challenge: "The robot has a program (your puzzle input) which tells it which
+// color of waypoint to go to next". One line of letters, in order. A single
+// unknown character rejects the whole program, rather than being skipped.
+// The early `return None` inside the `for` loop is kept on purpose: the
+// optimizer of fable 0.48.0 (`fable build --opt`) miscompiles it, and this
+// function is a regression test for that bug (see day02/results.md).
+function parseProgram(txt : String) -> Option<List<Color>> {
+  let acc : List<Color> = Nil;
+  for (ch of stringSplit(trim(txt), "")) {
+    switch (parseColor(ch)) {
+      None => { return None; }
+      Some(c) => { acc = Cons(c, acc); }
+    }
+  }
+  return Some(reverse(acc));
+}
+
+// ---------------------------------------------------------------------------
+// 4. The trip
+// ---------------------------------------------------------------------------
+
+// Challenge: "the robot's job is to follow a long series of colorful
+// waypoints". A trip is a chain of legs, and each leg must start where the
+// previous one ended. We put that rule in the TYPE: a `Trip[from]` is a trip
+// that starts at color `from`. `Step` joins a leg from `a` to `to` onto a trip
+// that starts at `to`, giving a trip that starts at `a`. A trip whose legs don't
+// join up has no type, so it cannot be built.
+data Trip[from : Color] {
+  Done<c : Color> -> Trip[c]
+  | Step<a : Color>(to : Color, l : Leg<a, to>, rest : Trip[to]) -> Trip[a]
+}
+
+// Challenge: "which tells it which color of waypoint to go to next". Turn the
+// program into a trip starting at `from`. After moving to `c`, the rest of
+// the trip must start at `c`, and the type `Trip[c]` makes the checker hold us
+// to that.
+function plan(from : Color, program : List<Color>) -> Trip[from] = switch program {
+  Nil => Done;
+  Cons(c, rest) => Step(c, leg(from, c), plan(c, rest));
+}
+
+// Challenge: "the robot has traveled a total distance of 16". The trip's
+// length is the sum of its legs. `l.n` is the distance part of a leg; its
+// proof part does not exist at run time. Written with an accumulator and a single
+// expression whose recursive call is a tail call, so it runs as a loop.
+function distanceAcc<a : Color>(t : Trip[a], acc : Int) -> Int = switch t {
+  Done => acc;
+  Step(to, l, rest) => distanceAcc(rest, acc + natToInt(l.n));
+}
+
+// Challenge: "Starting at a red waypoint, what distance would the program cause
+// the robot to travel?"
+function travel(program : List<Color>) -> Int = distanceAcc(plan(R, program), 0)
+
+effect function main() -{IO}-> Unit {
+  const path = switch args()! { Cons(p, rest) => p; Nil => "day02/input"; };
+  const txt = switch readText(path)! { Some(t) => t; None => ""; };
+  print(switch parseProgram(txt) {
+    Some(program) => showInt(travel(program));
+    None => "the program contains a character that is not a color";
+  });
+}
+
+// Shared with part 2 (day02/part2.fab), once it appears.
+export { Color, R, O, Y, G, B, V, index, next, arrivesFirst, dist, distCorrect, Leg, MkLeg, leg,
+         parseColor, parseProgram, Trip, Done, Step, plan, distanceAcc, travel }

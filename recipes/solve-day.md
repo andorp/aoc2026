@@ -60,7 +60,15 @@ loop, `showInt` needs an import.
 2. `fable run dayXX/part1.fab dayXX/input` must match the reference answer from step 1.
 3. Run edge-case inputs in the scratchpad (a tie, too few elements). They must give a refusal, not
    a number.
-4. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
+4. Save the edge cases as files in `dayXX/cases/` (one input per file, named after what it tests),
+   then run `scripts/build-js.py dayXX`. It writes `dayXX/js/partN.js` (plain) and
+   `dayXX/js/partN.opt.js` (`--opt`), runs every case with `fable run` and both bundles, and writes
+   `dayXX/results.md`. Read the emitted code for the core functions: is each erased proof gone,
+   and did each tail call become a loop? If a bundle differs from `fable run`, that is a compiler
+   bug: don't work around it. Keep the code as a test case, describe it in the README, and leave
+   the difference in `results.md`.
+   To run both bundles on a single input, use `scripts/run.sh <day> [part] [input]`.
+5. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
    example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
    introduce a logic bug that the types can't see. Record the *real* error messages for the
    tutorial. If a variant gives a wrong answer silently, that is a gap: strengthen the certificate

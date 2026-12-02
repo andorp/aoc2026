@@ -15,6 +15,11 @@ dayXX/part1.md                    puzzle text for part 1 (given)
 dayXX/part2.md                    puzzle text for part 2 (appears once part 1 is solved)
 dayXX/part1.fab                   our solution to part 1
 dayXX/part2.fab                   our solution to part 2 (may import shared code from part1.fab)
+dayXX/js/partN.js, partN.opt.js   generated JavaScript, plain and --opt, kept for inspection
+dayXX/cases/                      edge-case inputs (refusals, ties, empty input)
+dayXX/results.md                  generated: every case under fable run, node js/partN.js, node js/partN.opt.js
+scripts/build-js.py               builds both JS bundles and writes results.md (exit 1 on a difference)
+scripts/run.sh <day> [part] [in]  runs both bundles on the input (rebuilds stale ones), with timings
 dayXX/README.md                   the day's tutorial
 ```
 
@@ -34,6 +39,7 @@ command (`.claude/commands/`, git-ignored) runs it. Summary:
 3. Write `dayXX/partN.fab`. It takes the input path as its first argument and defaults to
    `dayXX/input`.
 4. `fable check dayXX/partN.fab`, then `fable run dayXX/partN.fab dayXX/input`.
+   Then `scripts/build-js.py dayXX` (rebuild after every change to a `.fab`).
 5. Write or extend `dayXX/README.md` as the tutorial (see below).
 6. Report the answer to the user. **The user submits it.** Part 2 appears only after that.
 7. Commit the day's work when the user asks.
@@ -65,6 +71,11 @@ Follow `day01/part1.fab`:
 - Above each definition, a `Challenge:` note quoting the sentence that makes it necessary, or
   saying it is a helper the challenge doesn't ask for directly.
 
+- **Style: a function whose body is a single `return` is written with `=`**, not a block:
+  `function next(c : Color) -> Color = switch c { … }`, `function more(a : Int, b : Int) -> Bool = a > b`.
+  If the header is long, break the line after `=` and indent the expression by two spaces. Use a
+  `{ … }` block only when there are several statements.
+
 ### Tutorial style (`dayXX/README.md`)
 
 - Open with the puzzle in a sentence or two, then the plan.
@@ -88,8 +99,9 @@ Follow `day01/part1.fab`:
 - A nullary constructor is a bare value: `Nil`, not `Nil()`.
 - Statement `if` outside a loop must `return` on every branch. Use the ternary to produce values.
 - `Array`/`HashMap`/`HashSet`/`Heap` operations are all `-{IO}->`, so call them with `!`.
-- A function becomes a loop (no stack growth) only when its body is exactly one `return` with
-  tail calls. Otherwise use loops or accumulators for long inputs.
+- A function becomes a loop (no stack growth) when its body is a single expression (`= …`) whose
+  recursive calls are tail calls. Otherwise use loops or accumulators for long inputs. (A
+  recursive call directly under a constructor, like Day 2's `plan`, is also turned into a loop.)
 - No nested patterns: `VCons(a, VCons(b, t))` is a parse error. Use nested `switch`es, or the
   total `head`/`tail` from `fable:vec`.
 - A statement `switch` whose arms fall through (e.g. each arm only `print`s) is refused outside a
@@ -98,6 +110,23 @@ Follow `day01/part1.fab`:
   need no import.
 - `<`, `>` etc. on an unknown `Int` don't reduce, so e.g. `IsFalse(n < n)` can't be proven. For
   facts like that, check at run time and carry `IsTrue`, or index by `Nat`.
+- A proof inside a built-in Σ pair `[n, proof]` is **not** erased: it runs at run time. To make it
+  free, use a `data` with an `erased` proof field. Use implicit parameters
+  (`data Leg<a, b> { MkLeg(n, erased ok : …) }`): a constructor with forced implicit fields (an
+  indexed `Leg[a, b]`) can't be projected with `.n`. Check the output with
+  `fable build f.fab -o <scratch>.js`.
+- Proof by computation over a finite `data` works: split on each variable with or-patterns
+  (`R | O | … => switch b { R | O | … => trivial; }`). Each alternative is checked separately with
+  the goal evaluated, and a failing case is named in the error.
+- `stringSplit(s, "")` splits a string into its characters.
+- **`--opt` miscompiles an early `return` inside a `for` loop** (0.48.0). It treats
+  `for (…) { … return None; } return Some(…)` as always returning `Some` and drops the caller's
+  `None` arm, so the optimized JS crashes where `fable run` refuses. The compiler is under active
+  development: **don't work around compiler bugs**. Keep the code, add a case in `dayXX/cases/`
+  that triggers it, and let `results.md` record it (Day 2's `parseProgram`, `cases/not-a-color`).
+- For equality on your own `data`, derive it (`data Color { … } has <Eq>`, no import) and use
+  `eq(a, b)` instead of comparing hand-written indices. The derived `eq` still reduces in types,
+  so proofs by computation go through it.
 - A part can reuse another part's code: `export { … }` in `part1.fab`, then
   `import { … } from "./part1.fab"`.
 - Use typed holes (`?name`) and `fable query goal file.fab@?name` to explore a goal.
