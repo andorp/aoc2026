@@ -403,6 +403,10 @@ function furthest(pos : Color, bag : Bag, c : Color) -> Bool =
   all((x : Color) => natIsZero(count(bag, x)) || dist(pos, x) <= dist(pos, c), colors)
 ```
 
+A specification should be literal, and `dist` is a formula, not the walk. Using it here is safe
+because section 3 *proved* that `dist` agrees with the walk `arrivesFirst` for every pair of
+colors. A proven fact can be built on like a definition.
+
 The whole rearranged program `out` is then checked by walking it and taking each instruction out of
 the bag:
 

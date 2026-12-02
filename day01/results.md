@@ -7,26 +7,28 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 
 ## part1.fab
 
-`js/part1.js`: 2612 lines, `js/part1.opt.js`: 531 lines.
+`js/part1.js`: 2718 lines, `js/part1.opt.js`: 588 lines.
 
 | case | `fable run` | `node js/part1.js` | `node js/part1.opt.js` |
 |---|---|---|---|
 | `example` | `57 x6` <br> `43 x5` <br> `76 x4` <br> `186276` | same | same |
 | `input` | `675 x7` <br> `797 x6` <br> `227 x6` <br> `122120325` | same | same |
-| `cases/empty` | `0 x0` <br> `0 x0` <br> `0 x0` <br> `no certified answer: the board is not the unique top three` | same | same |
-| `cases/tie` | `1 x1` <br> `2 x1` <br> `3 x1` <br> `no certified answer: the board is not the unique top three` | same | same |
-| `cases/too-few` | `1 x2` <br> `0 x0` <br> `0 x0` <br> `no certified answer: the board is not the unique top three` | same | same |
+| `cases/empty` | `fewer than three different IDs` <br> `no certified answer: there is no unique top three` | same | same |
+| `cases/not-a-number` | `the list contains a line that is not an ID` | same | same |
+| `cases/tie` | `4 x1` <br> `3 x1` <br> `2 x1` <br> `no certified answer: there is no unique top three` | same | same |
+| `cases/too-few` | `fewer than three different IDs` <br> `no certified answer: there is no unique top three` | same | same |
 
 ## part2.fab
 
-`js/part2.js`: 2797 lines, `js/part2.opt.js`: 539 lines.
+`js/part2.js`: 2881 lines, `js/part2.opt.js`: 553 lines.
 
 | case | `fable run` | `node js/part2.js` | `node js/part2.opt.js` |
 |---|---|---|---|
 | `example` | `55 x1` <br> `45 x2` <br> `78 x3` <br> `193050` <br> `(part 1 via the same code: 186276)` | same | same |
-| `input` | `919 x1` <br> `868 x1` <br> `169 x2` <br> `134809948` <br> `(part 1 via the same code: 122120325)` | same | same |
-| `cases/empty` | `fewer than three distinct IDs` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
-| `cases/tie` | `1 x1` <br> `2 x1` <br> `3 x1` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
-| `cases/too-few` | `fewer than three distinct IDs` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
+| `input` | `868 x1` <br> `919 x1` <br> `169 x2` <br> `134809948` <br> `(part 1 via the same code: 122120325)` | same | same |
+| `cases/empty` | `fewer than three different IDs` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
+| `cases/not-a-number` | `the list contains a line that is not an ID` | same | same |
+| `cases/tie` | `4 x1` <br> `3 x1` <br> `2 x1` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
+| `cases/too-few` | `fewer than three different IDs` <br> `no certified answer` <br> `(part 1 via the same code: no certified answer)` | same | same |
 
 **All builds agree with `fable run`.**

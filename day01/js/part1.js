@@ -2464,32 +2464,94 @@ function insert($p0, $p1) {
   }
 }
 
+function grow($p0, $p1) {
+  let $h = undefined;
+  let $t = undefined;
+  while (true) {
+    let e = $p0;
+    let v = $p1;
+    let $v = v;
+    switch ($v.tag) {
+      case "VNil": { let $b = VCons(e, VNil); if ($t === undefined) {
+  return $b;
+} else {
+  $t.tail = $b;
+  return $h;
+} }
+      default: { let h = $v.head; let t = $v.tail; if (beats(e, h)) {
+  let $b = VCons(e, v);
+  if ($t === undefined) {
+    return $b;
+  } else {
+    $t.tail = $b;
+    return $h;
+  }
+} else {
+  let $n = VCons(h, undefined);
+  if ($t === undefined) {
+    $h = $n;
+  } else {
+    $t.tail = $n;
+  }
+  $t = $n;
+  $p0 = e;
+  $p1 = t;
+  continue;
+} }
+    }
+  }
+}
+
 function rank(es) {
-  return fable$nlist$m$foldl((bd, e) => insert(e, bd), fable$nvec$m$replicate(Three, MkEntry(0n, 0n)), es);
+  {
+    const $sw = es;
+    switch ($sw.tag) {
+      case "Nil": { return None; }
+      default: { let e0 = $sw.head; let r0 = $sw.tail; {
+  const $sw = r0;
+  switch ($sw.tag) {
+    case "Nil": { return None; }
+    default: { let e1 = $sw.head; let r1 = $sw.tail; {
+  const $sw = r1;
+  switch ($sw.tag) {
+    case "Nil": { return None; }
+    default: { let e2 = $sw.head; let rest = $sw.tail; return Some(fable$nlist$m$foldl((bd, e) => insert(e, bd), grow(e2, grow(e1, grow(e0, VNil))), rest)); }
+  }
+} }
+  }
+} }
+    }
+  }
+}
+
+function parseId(s) {
+  return String$whas$wEq.eq(showInt(parseIntStr(s)), s) ? Some(parseIntStr(s)) : None;
+}
+
+function parseLines($p0, $p1) {
+  while (true) {
+    let lines = $p0;
+    let acc = $p1;
+    let $v = lines;
+    switch ($v.tag) {
+      case "Nil": { return Some(reverse(acc)); }
+      default: { let line = $v.head; let rest = $v.tail; if (isEmptyStr(trim(line))) {
+  $p0 = rest;
+  $p1 = acc;
+  continue;
+} else {
+  let $v1 = parseId(trim(line));
+  switch ($v1.tag) {
+    case "None": { return None; }
+    default: { let id = $v1.value; $p0 = rest; $p1 = Cons(id, acc); continue; }
+  }
+} }
+    }
+  }
 }
 
 function parseIds(txt) {
-  let acc = Nil;
-  {
-    let $forcur = stringSplit(txt, "\n");
-    while (true) {
-      if ($forcur.tag === "Nil") {
-        break;
-      } else {
-}
-      const line = $forcur.head;
-      $forcur = $forcur.tail;
-      {
-        const s = trim(line);
-        if (isEmptyStr(s)) {
-          continue;
-        } else {
-}
-        acc = Cons(parseIntStr(s), acc);
-      }
-    }
-  }
-  return acc;
+  return parseLines(stringSplit(txt, "\n"), Nil);
 }
 
 function countIds(ids) {
@@ -2538,50 +2600,82 @@ function third(b) {
   return fable$nvec$m$head(fable$nvec$m$tail(fable$nvec$m$tail(b)));
 }
 
-function sameEntry(x, y) {
-  return x.id === y.id && x.count === y.count;
+function occurrencesAcc($p0, $p1, $p2) {
+  while (true) {
+    let ids = $p0;
+    let x = $p1;
+    let acc = $p2;
+    let $v = ids;
+    switch ($v.tag) {
+      case "Nil": { return acc; }
+      default: { let i = $v.head; let rest = $v.tail; $p0 = rest; $p1 = x; $p2 = i === x ? acc + 1n : acc; continue; }
+    }
+  }
 }
 
-function occursIn(x, es) {
-  return fable$nlist$m$any((e) => sameEntry(x, e), es);
+function occurrences(ids, x) {
+  return occurrencesAcc(ids, x, 0n);
 }
 
-function onPodium(e, b) {
-  return e.id === first(b).id || e.id === second(b).id || e.id === third(b).id;
+function counted(ids, e) {
+  return e.count > 0n && e.count === occurrences(ids, e.id);
 }
 
-function isTopThree(es, b) {
-  const a = first(b);
-  const c2 = second(b);
-  const c3 = third(b);
-  const genuine = occursIn(a, es) && occursIn(c2, es) && occursIn(c3, es);
-  const distinct = a.id !== c2.id && a.id !== c3.id && c2.id !== c3.id;
-  const floor = a.count < c2.count ? a.count < c3.count ? a.count : c3.count : c2.count < c3.count ? c2.count : c3.count;
-  const beaten = fable$nlist$m$all((e) => onPodium(e, b) || e.count < floor, es);
-  return genuine && distinct && beaten;
+function differentIds(b) {
+  return first(b).id !== second(b).id && first(b).id !== third(b).id && second(b).id !== third(b).id;
 }
 
-function podiumProduct(es, b) {
+function onPodium(x, b) {
+  return x === first(b).id || x === second(b).id || x === third(b).id;
+}
+
+function isTopThree(ids, b) {
+  const a = first(b).count;
+  const c2 = second(b).count;
+  const c3 = third(b).count;
+  const floor = a < c2 ? a < c3 ? a : c3 : c2 < c3 ? c2 : c3;
+  const beaten = fable$nlist$m$all((x) => onPodium(x, b) || occurrences(ids, x) < floor, ids);
+  return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b)) && differentIds(b) && beaten;
+}
+
+function podiumProduct(ids, b) {
   return first(b).id * second(b).id * third(b).id;
 }
 
-function answer(es) {
-  const b = rank(es);
-  return whenTrue(isTopThree(es, b), (ok) => Some(podiumProduct(es, b)), None);
+function answer(ids, es) {
+  {
+    const $sw = rank(es);
+    switch ($sw.tag) {
+      case "None": { return None; }
+      default: { let b = $sw.value; return whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b)), None); }
+    }
+  }
 }
 
-function showBoard(b) {
+function showBoard(r) {
   {
-    let $forcur = toList(b);
-    while (true) {
-      if ($forcur.tag === "Nil") {
-        break;
-      } else {
-}
-      const e = $forcur.head;
-      $forcur = $forcur.tail;
+    const $s = r;
+    if ($s.tag === "None") {
+      ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))("fewer than three different IDs");
+      return {};
+    } else {
       {
-        ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(showInt(e.id) + " x" + showInt(e.count));
+        const b = $s.value;
+        {
+          let $forcur = toList(b);
+          while (true) {
+            if ($forcur.tag === "Nil") {
+              break;
+            } else {
+}
+            const e = $forcur.head;
+            $forcur = $forcur.tail;
+            {
+              ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(showInt(e.id) + " x" + showInt(e.count));
+            }
+          }
+        }
+        return {};
       }
     }
   }
@@ -2600,13 +2694,25 @@ function main() {
     default: return "";
   }
 }))(readText(path));
-  const es = countIds(parseIds(txt));
-  showBoard(rank(es));
-  ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
+  {
+    const $s = parseIds(txt);
+    if ($s.tag === "None") {
+      ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))("the list contains a line that is not an ID");
+      return {};
+    } else {
+      {
+        const ids = $s.value;
+        const es = countIds(ids);
+        showBoard(rank(es));
+        ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
   switch ($sw.tag) {
     case "Some": { let n = $sw.value; return showInt(n); }
-    default: return "no certified answer: the board is not the unique top three";
+    default: return "no certified answer: there is no unique top three";
   }
-}))(answer(es)));
+}))(answer(ids, es)));
+        return {};
+      }
+    }
+  }
 }
 main();

@@ -37,7 +37,7 @@ opens with a "READING THE CHALLENGE" block that maps the puzzle's sentences to t
 
 | Day | Tutorial | Ideas |
 |---|---|---|
-| 1 | [Dusty Shed](day01/README.md) | length-indexed vectors (`Vec<A>[n]`), total `head`/`tail`, a specification as a `Bool` check, certifying algorithms (`IsTrue`, `whenTrue`), a ranking generic over the order |
+| 1 | [Dusty Shed](day01/README.md) | length-indexed vectors (`Vec<A>[n]`), total `head`/`tail`, certifying algorithms (`IsTrue`, `whenTrue`), a specification stated about the input rather than our own intermediate results, a ranking generic over the order |
 | 2 | [Fulminating Farmland](day02/README.md) | proof by computation over a finite type, dependent pairs and erasure, a typed path `Trip[from]`, derived `Eq`/`Finite`, a bag that is well formed by construction, a run-time certificate for a greedy algorithm |
 
 ## Running a solution

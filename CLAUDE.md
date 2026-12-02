@@ -71,7 +71,8 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
 1. **Specification first.** Write the puzzle's rule as literally as possible, as a total function
    (usually `-> Bool`) that may appear in a type: Day 2's `arrivesFirst` (a walk, one waypoint at a
    time) and `followsTrick`; Day 1's `isTopThree`. A specification should be *obviously* right,
-   not fast.
+   not fast. It must talk about the **input**, not about the program's intermediate results:
+   Day 1's first certificate checked our own count table, and a counting bug was certified.
 2. **Make wrong states unrepresentable.** Pick types so that invalid values can't be built:
    - a finite `data` for a fixed set of values (`Color`), with derived `Eq`/`Finite`;
    - `Nat`, not `Int`, for anything that can't be negative (Day 2's `Bag`); decrease it by matching
@@ -167,6 +168,8 @@ Follow `day01/part1.fab`:
   (`R | O | … => switch b { R | O | … => trivial; }`). Each alternative is checked separately with
   the goal evaluated, and a failing case is named in the error.
 - `stringSplit(s, "")` splits a string into its characters.
+- `parseIntStr` never fails: a non-digit counts as 0 (`"5x7"` gives 507, `""` gives 0). Guard it with
+  a round trip, `eq(showInt(parseIntStr(s)), s)` (Day 1's `parseId`).
 - A top-level `const` needs a closing `;`. An `=` function body doesn't (`function f(…) -> T = e`).
 - `has <Finite>` on an enumeration (`import { Finite } from "fable:finite"`) gives
   `has Finite(Color).all()`, every constructor in declaration order. It computes in types too.

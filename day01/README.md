@@ -5,19 +5,21 @@ them together. For the example the answer is `76 × 57 × 43 = 186276`.
 
 **Plan.**
 
-1. Parse the lines and count each ID. This gives a `List<Entry>` of `(id, count)` pairs.
-2. Rank the entries into a leaderboard of exactly three places.
-3. Check that the leaderboard really is the unique top three. Only a passing check allows the
-   product to be computed.
+1. Parse the lines into a list of IDs, refusing any line that isn't a number.
+2. Count each ID with a `HashMap`, and rank the counts into a leaderboard of exactly three places.
+3. Check the leaderboard against the puzzle's definition of "the three most common IDs", stated
+   about the **ID list itself**. Only a passing check allows the product to be computed.
 
-Step 1 is ordinary effectful code. Steps 2 and 3 are where the types do the work. Today's two ideas
-are:
+Steps 1 and 2 are ordinary code, and step 2 isn't trusted at all. Step 3 is where the types do the
+work. Today's two ideas are:
 
 - **Indexed families.** `Vec<A>[n]` is a vector whose length `n` is part of its type
   (Hitchhiker §6, §19). The *type* guarantees the leaderboard always has three places.
-- **Certifying algorithms.** The ranking code isn't proven correct. Instead, its *output* is
-  checked against the puzzle's specification, and the check produces a proof, `IsTrue(…)`. The
-  answer can only be computed when given that proof (Hitchhiker §9, §23).
+- **Certifying algorithms.** The counting and ranking code isn't proven correct. Instead, its
+  *output* is checked against the puzzle's specification, and the check produces a proof,
+  `IsTrue(…)`. The answer can only be computed when given that proof (Hitchhiker §9, §23). The
+  important design question is *what the specification talks about*: here, the input, not our own
+  intermediate results.
 
 ```
 fable run day01/part1.fab day01/example   # 186276
@@ -71,16 +73,13 @@ This is **refinement by pattern matching** (§6): each arm narrows what the inde
 type is narrowed along with it.
 
 `insert` walks down the board. It either takes the current place, pushing everyone below it down,
-or moves on to the next place. `rank` folds `insert` over all the entries:
+or moves on to the next place:
 
 ```fable
 function insert<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] = switch v {
   VNil => VNil;
   VCons(h, t) => beats(e, h) ? VCons(e, push(h, t)) : VCons(h, insert(e, t));
 }
-
-function rank(es : List<Entry>) -> Board() =
-  foldl((bd : Board(), e : Entry) => insert(e, bd), replicate(Three, MkEntry(0, 0)), es)
 ```
 
 `k` is written in angle brackets, so it is an **implicit** argument (§18). The checker infers it
@@ -88,10 +87,71 @@ at each call, and it is erased at emit. In the generated JavaScript a `Vec` is t
 structure as a `List`. The length guarantee is checked once, when the program is compiled, and
 costs nothing when it runs.
 
-## 2. Counting: plain effectful code
+### Filling the board: counting to three in the type
 
-Not everything needs to be certified. Counting uses the mutable `HashMap` from `fable:hashmap`.
-All of its operations are `-{IO}->`, so every call takes a `!` (§20, §28):
+`insert` keeps a full board full. To fill it in the first place, we need to add an entry to a
+board that *isn't* full yet, so that it gets longer:
+
+```fable
+function grow<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switch v {
+  VNil => VCons(e, VNil);
+  VCons(h, t) => beats(e, h) ? VCons(e, v) : VCons(h, grow(e, t));
+}
+```
+
+The result type `Vec<Entry>[S(k)]` promises exactly one more element. In the `VNil` arm the goal
+refines to `Vec<Entry>[S(Z)]`, a single element. In the `VCons` arm, `grow(e, t)` has length
+`S(m)`, and putting `h` in front makes it `S(S(m))`, which is `S(k)` because `k = S(m)` in that
+arm.
+
+`rank` grows the board from the first three entries, then inserts the rest:
+
+```fable
+function rank(es : List<Entry>) -> Option<Board()> = switch es {
+  Nil => None;
+  Cons(e0, r0) => switch r0 {
+    Nil => None;
+    Cons(e1, r1) => switch r1 {
+      Nil => None;
+      Cons(e2, rest) => Some(foldl((bd : Board(), e : Entry) => insert(e, bd),
+                                   grow(e2, grow(e1, grow(e0, VNil))), rest));
+    };
+  };
+}
+```
+
+`VNil` has length `Z`. Three `grow`s give `S(S(S(Z)))`, which the checker confirms equals `Board()`
+by unfolding `Board` and `Three` (conversion by evaluation, §7). Seed with only two, and:
+
+```
+type error: cannot unify Vec<Entry>[S(S(Z))] with Board() (that is, Vec<Entry>[S(S(S(Z)))], …)
+```
+
+With fewer than three different IDs there is nothing to rank, and the `Option` says so.
+(FableScript has no nested patterns, so the three cells are matched with nested `switch`es.)
+
+**A first attempt, and why it went.** The first version of this code started from a board of
+three *placeholders*, `replicate(Three, MkEntry(0, 0))`, which every real ID beats. It is shorter,
+and it gave the right answer. But a placeholder is a made-up entry: an ID 0 that occurs 0 times.
+It is a wrong state that the types allowed us to write, and it would come back to bite in part 2,
+where the *least* common IDs win and a count of 0 beats everything. Building the board from real
+entries only removes the possibility.
+
+## 2. Parsing, and counting: plain code
+
+**Parsing.** `parseIntStr` from `fable:int` never fails: it reads any non-digit as 0, so
+`"5x7"` would silently become the ID 507. We accept a line only if printing the number back gives
+the same text, a round trip through `showInt`:
+
+```fable
+function parseId(s : String) -> Option<Int> = eq(showInt(parseIntStr(s)), s) ? Some(parseIntStr(s)) : None
+```
+
+`parseLines` applies it to every non-blank line, and a single bad line refuses the whole list
+(`cases/not-a-number`). It is structurally recursive with one tail call, so it runs as a loop.
+
+**Counting.** Not everything needs to be certified. Counting uses the mutable `HashMap` from
+`fable:hashmap`. All of its operations are `-{IO}->`, so every call takes a `!` (§20, §28):
 
 ```fable
 effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
@@ -108,8 +168,8 @@ effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
 ```
 
 Notice the boundary between the two parts: the effectful code produces a plain `List<Entry>`, and
-everything after it is **pure**. That matters for section 4, where the checker reasons about calls
-like `rank(es)` inside a type.
+everything after it is **pure**. That matters for section 4, where the specification appears
+inside a type. And `countIds` is not trusted: section 4's specification never looks at its result.
 
 ## 3. Total `head` and `tail`
 
@@ -137,31 +197,59 @@ case isn't handled with a default value. It is *refuted*, because `Z` can never 
 ## 4. The certificate: the board really is the top three
 
 The types guarantee *three places*. They don't guarantee that those three places are the *right*
-ones: a buggy `insert` could keep the length and still lose an entry. Rather than prove `insert`
-correct, we write down **what a correct answer is** and check the output against it:
+ones: a buggy `insert` could keep the length and still lose an entry, and a buggy `countIds` could
+count wrong. Rather than prove that code correct, we write down **what a correct answer is** and
+check the output against it.
+
+**What should the specification talk about?** Our first version checked the board against the
+count table `es` that `countIds` produced: "every entry in `es` has a lower count". That reads
+well, but it trusts `countIds`. We tested it: make `countIds` count ID 45 nine times per
+occurrence, and the program printed a *certified* `110295` for the example (the right answer is
+186276). The certificate was checking our own intermediate result against itself.
+
+So the specification talks about the **ID list itself**, as the puzzle does. How often an ID
+appears is counted in the most literal way, by walking the list:
 
 ```fable
-function isTopThree(es : List<Entry>, b : Board()) -> Bool {
-  const a = first(b);
-  const c2 = second(b);
-  const c3 = third(b);
-  const genuine = occursIn(a, es) && occursIn(c2, es) && occursIn(c3, es);
-  const distinct = a.id !== c2.id && a.id !== c3.id && c2.id !== c3.id;
-  const floor = a.count < c2.count ? (a.count < c3.count ? a.count : c3.count)
-                                   : (c2.count < c3.count ? c2.count : c3.count);
-  const beaten = all((e : Entry) => onPodium(e, b) || e.count < floor, es);
-  return genuine && distinct && beaten;
+function occurrencesAcc(ids : List<Int>, x : Int, acc : Int) -> Int = switch ids {
+  Nil => acc;
+  Cons(i, rest) => occurrencesAcc(rest, x, i === x ? acc + 1 : acc);
 }
 ```
 
-This is the puzzle statement in code: three different IDs taken from the input, and every other ID
-occurs *strictly* less often than all three. "Strictly" also covers the tie case: if third place
-were tied, "the three most common IDs" would not be well defined, and the check fails.
+```fable
+function counted(ids : List<Int>, e : Entry) -> Bool = e.count > 0 && e.count === occurrences(ids, e.id)
+```
+
+`counted` says an entry's count is the true one, and not 0, so its ID really is in the list.
+(This is also why `Entry.count` can stay an `Int`, although a count can't be negative: entries
+come from untrusted code anyway, and every count that matters is checked against the list.) Then
+the puzzle's sentence, "the three IDs which appear most often":
+
+```fable
+function isTopThree(ids : List<Int>, b : Board()) -> Bool {
+  const a = first(b).count;
+  const c2 = second(b).count;
+  const c3 = third(b).count;
+  const floor = a < c2 ? (a < c3 ? a : c3) : (c2 < c3 ? c2 : c3);
+  const beaten = all((x : Int) => onPodium(x, b) || occurrences(ids, x) < floor, ids);
+  return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
+      && differentIds(b) && beaten;
+}
+```
+
+Three IDs from the list with their true counts, three *different* IDs, and every other ID in the
+list occurs *strictly* less often than all three. "Strictly" also covers the tie case: if third
+place were tied, "the three most common IDs" would not be well defined, and the check fails.
+
+The specification is meant to be *obviously* right, not fast: `beaten` counts again for every
+ID in the list, about 2,033 × 2,033 ≈ 4 million steps on the input. As JavaScript that takes
+about 50 ms. The fast `HashMap` count is still what finds the board.
 
 Now make that statement a **precondition in the type** of the function that computes the answer:
 
 ```fable
-function podiumProduct(es : List<Entry>, b : Board(), erased ok : IsTrue(isTopThree(es, b))) -> Int =
+function podiumProduct(ids : List<Int>, b : Board(), erased ok : IsTrue(isTopThree(ids, b))) -> Int =
   first(b).id * second(b).id * third(b).id
 ```
 
@@ -172,19 +260,19 @@ function IsTrue(b : Bool) -> Prop { return b ? Truth : Absurd; }
 ```
 
 `Truth` has one proof, `trivial`, and `Absurd` has none. So a value of type
-`IsTrue(isTopThree(es, b))` can exist only if the check evaluates to `true` *for these particular
-`es` and `b`*. The type of `ok` mentions the *values* of the earlier parameters. That is the
+`IsTrue(isTopThree(ids, b))` can exist only if the check evaluates to `true` *for these particular
+`ids` and `b`*. The type of `ok` mentions the *values* of the earlier parameters. That is the
 dependent function type at work (§7). The parameter is `erased` (§23), so the proof is removed
 from the emitted code and costs nothing at runtime.
 
-How do we get such a proof? `podiumProduct(es, b, trivial)` doesn't type-check, because `es` is a
-variable and the checker can't evaluate the check to `true`. The only way is to run the check and
+How do we get such a proof? `podiumProduct(ids, b, trivial)` doesn't type-check, because `ids` is
+a variable and the checker can't evaluate the check to `true`. The only way is to run the check and
 keep its outcome, and `whenTrue` does that:
 
 ```fable
-function answer(es : List<Entry>) -> Option<Int> {
-  const b = rank(es);
-  return whenTrue(isTopThree(es, b), (ok) => Some(podiumProduct(es, b, ok)), None);
+function answer(ids : List<Int>, es : List<Entry>) -> Option<Int> = switch rank(es) {
+  None => None;
+  Some(b) => whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b, ok)), None);
 }
 ```
 
@@ -192,9 +280,11 @@ Inside `whenTrue` the condition is a `Bool` *variable*. Branching on it refines 
 `Truth` in the `true` branch, and that is where `trivial` is passed to our continuation. The proof
 can only be produced in the branch where the check succeeded.
 
-This is a **certifying algorithm**. The algorithm itself (`rank`) is trusted for speed but not for
-correctness. The small, readable checker (`isTopThree`) is what the answer depends on, and the
-type system makes sure no code path can skip it.
+This is a **certifying algorithm**. The algorithm (`countIds` and `rank`) is trusted for speed but
+not for correctness: the count table `es` is only a *hint* for finding the board. The small,
+readable checker (`isTopThree`) is what the answer depends on, its type mentions only the input
+`ids`, and the type system makes sure no code path can skip it. With the check moved to the ID
+list, the counting bug above prints `no certified answer`.
 
 ## Running it
 
@@ -206,47 +296,62 @@ $ fable run day01/part1.fab day01/example
 186276
 ```
 
-On a tied input (`1 1 2 2 3 4`: IDs 3 and 4 tie for third place) the program prints
-`no certified answer: the board is not the unique top three` instead of an arbitrary product.
+The edge cases are in `day01/cases/`, and all of them refuse: a tie for third place (`tie`,
+`1 2 3 4`) prints `no certified answer: there is no unique top three` instead of an arbitrary
+product; `too-few` and `empty` print `fewer than three different IDs` first; `not-a-number`
+prints `the list contains a line that is not an ID`. [`results.md`](results.md) has every case
+under `fable run` and both JavaScript builds.
 
 ## Try breaking it
 
 The messages below are the real ones from fable 0.48.0.
 
 1. **Fake the proof.** In `answer`, replace the `whenTrue` call with
-   `Some(podiumProduct(es, b, trivial))`:
+   `Some(podiumProduct(ids, b, trivial))`:
    ```
-   type error: cannot unify Truth with IsTrue(isTopThree(es, rank(es)))
+   type error: cannot unify Truth with IsTrue(isTopThree(ids, b))
    ```
-   The checker unfolded the local `b` to `rank(es)`, then got stuck: it can't run `rank` on an
-   unknown list.
-2. **Forget to drop the last element.** In `push`, write
+   The checker can't run `isTopThree` on an unknown list, so it can't reduce the goal to `Truth`.
+2. **A proof about another list.** Pass `Nil` instead of `ids` to `podiumProduct`:
+   ```
+   type error: cannot unify IsTrue(isTopThree(ids, b)) with IsTrue(isTopThree(Nil<Int>, b))
+   ```
+   The proof is about *these* IDs and no others.
+3. **Forget to drop the last element.** In `push`, write
    `VCons(h, t) => VCons(x, VCons(h, t))`:
    ```
    type error: cannot unify Vec<Entry>[S(m)] with Vec<Entry>[m]
    ```
    The board would grow by one, and the type catches it at compile time.
-3. **Read past the end.** Define `third` with one `tail` too many,
+4. **Read past the end.** Define `third` with one `tail` too many,
    `head(tail(tail(tail(b))))`:
    ```
    type error: cannot unify Z with S(?k)
    ```
-4. **A bug the types can't see.** In `insert`, write `VCons(e, t)` instead of
+5. **A ranking bug the types can't see.** In `insert`, write `VCons(e, t)` instead of
    `VCons(e, push(h, t))`. The length is still right, so it **compiles**, but the displaced entry
-   is lost. On the example the output happens to stay correct. On the input `3 2 2 1 1 1` the
-   board ends up as `1 x3, 0 x0, 0 x0`, and the certificate refuses: the placeholder `0` entries
-   are not `genuine`. The program answers "no certified answer" instead of printing a wrong
-   number.
+   is lost. On the example the board becomes `57 x6, 76 x4, 45 x2` and the certificate refuses:
+   `no certified answer`.
+6. **A counting bug.** Make `countIds` count ID 45 nine times per occurrence. It compiles, and
+   the board puts 45 first with a count of 18. `counted` sees that 45 occurs only twice:
+   `no certified answer`. (Before the specification was moved to the ID list, this printed a
+   certified wrong answer, see section 4.)
 
-The first three are caught at compile time by types. The fourth is caught at run time by the
+The first four are caught at compile time by types. The last two are caught at run time by the
 certificate. Between them, a wrong answer can't get through silently.
 
 ## What is *not* proven
 
-Nothing proves that `rank` always passes the check. A buggy `rank` leads to a refusal, never to a
-wrong answer. Proving `rank` correct would take order lemmas about `Int` comparisons (`a > b`
-implies …). The checker evaluates `>` only on known numbers and has no built-in facts about it on
-unknowns. We may build that machinery on a later day.
+- **That the algorithm succeeds.** Nothing proves that `countIds` and `rank` always pass the check.
+  A bug there leads to a refusal, never to a wrong answer. Proving `rank` correct would take order
+  lemmas about `Int` comparisons (`a > b` implies …). The checker evaluates `>` only on known
+  numbers and has no built-in facts about it on unknowns.
+- **The specification is trusted.** `isTopThree` is our reading of the puzzle. That's why it is
+  written as literally as possible, about the ID list, and counts by walking the list.
+- **Parsing is trusted.** The round trip only proves that each accepted line is the canonical text
+  of the number we read, not that the file is what the puzzle meant.
+- **The compiler is trusted.** The checker verifies the FableScript, not the emitted JavaScript;
+  `results.md` compares the builds.
 
 ---
 
@@ -264,36 +369,28 @@ Today's new ideas:
 
 - **Functions as parameters, inside types.** The order becomes an argument, and it shows up in the
   type of the proof.
-- **Growing a vector's length on purpose.** `Vec[k] → Vec[S(k)]` and back, with the
-  type checker tracking the length at each step.
+- **Composing length changes.** `Vec[k] → Vec[S(k)] → Vec[k]`: insertion as "grow, then drop",
+  with the checker tracking the length at each step.
 
-## Why part 1's code doesn't just flip
+## What changes
 
-The obvious change is to replace `>` with `<` in `beats`. That gives the wrong answer, because part
-1's board starts out as three placeholders with count 0:
-
-```fable
-replicate(Three, MkEntry(0, 0))   // part 1
-```
-
-When looking for the *most* common IDs, every real ID (count ≥ 1) beats a placeholder. When looking
-for the *least* common, nothing beats count 0, so the placeholders keep their places. Part 1's
-certificate would then refuse, because the placeholders aren't `genuine`. So we would get no answer
-rather than a wrong one, but still no answer.
-
-Part 2 therefore removes placeholders altogether. The board is built from real entries only, and
-the order is a parameter so that the same code serves both parts.
+Part 1 has "more often" built in twice: in `beats` (the ranking) and in `floor` (the
+specification). Part 2 makes the order a **parameter**, so the same code answers both parts. Part
+1's decision to build the board from real entries only pays off here: with placeholders of count
+0, "least often" would have put the placeholders on the podium.
 
 ## Reuse: importing from part 1
 
 `part1.fab` exports what both parts share, and `part2.fab` imports it (Hitchhiker §13):
 
 ```fable
-import { Entry, MkEntry, Board, parseIds, countIds, first, second, third, occursIn } from "./part1.fab"
+import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
+         occurrences, counted, differentIds, onPodium, showBoard } from "./part1.fab"
 ```
 
 `first`, `second` and `third` are still the total readers from part 1. They work on any `Board()`,
-no matter how it was built.
+no matter how it was built. `occurrences`, `counted`, `differentIds` and `onPodium` are part 1's
+specification helpers, and they don't depend on the order.
 
 ## The order is a parameter
 
@@ -305,10 +402,9 @@ function more(a : Int, b : Int) -> Bool  = a > b   // part 1, as a check
 Everything below takes `better : (Int, Int) -> Bool`. `main` runs the same code with `more` and
 prints part 1's answer next to part 2's, as a cross-check.
 
-## `grow`: a vector one longer
+## `grow`, with the order as a parameter
 
-To seed the board without placeholders, we need to insert into a board that isn't full yet, so
-that it gets longer:
+Part 1's `grow`, with `better` in place of `beats`:
 
 ```fable
 function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switch v {
@@ -316,11 +412,6 @@ function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]
   VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
 }
 ```
-
-The result type `Vec<Entry>[S(k)]` promises exactly one more element. In the `VNil` arm the goal
-refines to `Vec<Entry>[S(Z)]`, a single element. In the `VCons` arm, `grow(better, e, t)` has
-length `S(m)`, and putting `h` in front makes it `S(S(m))`, which is `S(k)` because `k = S(m)` in
-that arm.
 
 ## `dropLast`, and insertion as "grow, then drop"
 
@@ -343,7 +434,7 @@ is plain from the types: `S(k)` after `grow`, `k` after `dropLast`.
 
 (No nested patterns in FableScript, so `dropLast` uses a `switch` inside a `switch`.)
 
-## Seeding: counting to three in the type
+## Seeding, as in part 1
 
 ```fable
 function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> = switch es {
@@ -361,39 +452,40 @@ function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> 
 }
 ```
 
-`VNil` has length `Z`. Three `grow`s give `S(S(S(Z)))`, which the checker confirms equals
-`Board()` by unfolding `Board` and `Three` (conversion by evaluation, §7). From then on, `insert`
-keeps the length at three. With fewer than three distinct IDs there's nothing to rank, and the
-`Option` says so honestly.
+Three `grow`s from `VNil` make a `Board()`, exactly as in part 1; from then on, `insert` keeps the
+length at three.
 
 ## The specification, generic over the order
 
 ```fable
-function isBestThree(better : (Int, Int) -> Bool, es : List<Entry>, b : Board()) -> Bool {
-  const a = first(b);
-  const c2 = second(b);
-  const c3 = third(b);
-  const genuine = occursIn(a, es) && occursIn(c2, es) && occursIn(c3, es);
-  const distinct = a.id !== c2.id && a.id !== c3.id && c2.id !== c3.id;
-  const strict = !better(a.count, a.count) && !better(c2.count, c2.count) && !better(c3.count, c3.count);
-  const beaten = all((e : Entry) => onPodium(e, b)
-                       || (better(a.count, e.count) && better(c2.count, e.count) && better(c3.count, e.count)),
-                     es);
-  return genuine && distinct && strict && beaten;
+function beatsAll(better : (Int, Int) -> Bool, b : Board(), n : Int) -> Bool =
+  better(first(b).count, n) && better(second(b).count, n) && better(third(b).count, n)
+```
+
+```fable
+function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) -> Bool {
+  const strict = !better(first(b).count, first(b).count) && !better(second(b).count, second(b).count)
+              && !better(third(b).count, third(b).count);
+  const beaten = all((x : Int) => onPodium(x, b) || beatsAll(better, b, occurrences(ids, x)), ids);
+  return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
+      && differentIds(b) && strict && beaten;
 }
 ```
 
-This is part 1's check, rephrased: "each podium entry is strictly *better* than every other entry",
-rather than "every other count is below the floor". There is one new condition, `strict`, discussed
-below.
+This is part 1's check, rephrased: "each podium ID is strictly *better* than every other ID in
+the list", rather than "every other count is below the floor". There is one new condition,
+`strict`, discussed below.
+
+`counted` matters more here than in part 1. For "least often", a made-up entry with count 0 would
+beat every real ID. We tested it: let `countIds` add an entry `MkEntry(99, 0)`. With `counted`, the
+answer is `no certified answer`. Without it, the example printed a certified `245025`.
 
 The proof now names the order:
 
 ```fable
-function podiumProduct(better : (Int, Int) -> Bool, es : List<Entry>, b : Board(),
-                       erased ok : IsTrue(isBestThree(better, es, b))) -> Int {
-  return first(b).id * second(b).id * third(b).id;
-}
+function podiumProduct(better : (Int, Int) -> Bool, ids : List<Int>, b : Board(),
+                       erased ok : IsTrue(isBestThree(better, ids, b))) -> Int =
+  first(b).id * second(b).id * third(b).id
 ```
 
 `ok`'s type mentions the *function* `better`. A proof that `b` is the top three by `more` is a
@@ -403,9 +495,9 @@ other is expected (see "Try breaking it" below).
 ## The `strict` condition, and what we can't prove
 
 The certificate relies on `better` being *strict*: false when the counts are equal. Otherwise a
-tie for third place passes `beaten`. We tested this by changing `fewer` to `<=` *before* adding
+tie for third place passes `beaten`. We tested this by changing `fewer` to `<=` *without*
 `strict`. On the input `1 2 3 4 5 5`, where 1, 2, 3 and 4 all occur once, the program printed
-`24`. That is an arbitrary pick among the tied IDs, reported as if it were the answer.
+`6`. That is an arbitrary pick among the tied IDs, reported as if it were the answer.
 
 The best fix would be a proof: `erased irrefl : (n : Int) -> IsFalse(better(n, n))`. But the checker
 evaluates `<` only on known numbers:
@@ -415,7 +507,7 @@ type error: cannot unify Truth with IsFalse(fewer(n, n))
 ```
 
 So instead we *check* strictness at the three podium counts. That is exactly where it matters: a
-tie means some other entry has the same count as a podium entry. With the check in place, the `<=`
+tie means some other ID has the same count as a podium ID. With the check in place, the `<=`
 mistake produces `no certified answer` on every input instead of a wrong number.
 
 ## Running it
@@ -429,6 +521,8 @@ $ fable run day01/part2.fab day01/example
 (part 1 via the same code: 186276)
 ```
 
+The edge cases in `day01/cases/` refuse here too.
+
 ## Try breaking it
 
 The messages below are the real ones from fable 0.48.0.
@@ -437,7 +531,7 @@ The messages below are the real ones from fable 0.48.0.
    ```
    type error: cannot unify Vec<Entry>[Z] with Vec<Entry>[S(Z)]
    ```
-2. **`insert` forgets to drop.** Write `return grow(better, e, v);`:
+2. **`insert` forgets to drop.** Write `grow(better, e, v)` instead of `dropLast(grow(better, e, v))`:
    ```
    type error: cannot unify Vec<Entry>[S(k)] with Vec<Entry>[k]
    ```
@@ -445,16 +539,19 @@ The messages below are the real ones from fable 0.48.0.
    ```
    type error: cannot unify Vec<Entry>[S(S(Z))] with Board() (that is, Vec<Entry>[S(S(S(Z)))], …)
    ```
-4. **Check by one order, answer by another.** In `answer`, test `isBestThree(more, es, b)` but
-   call `podiumProduct(better, es, b, ok)`:
+4. **Check by one order, answer by another.** In `answer`, test `isBestThree(more, ids, b)` but
+   call `podiumProduct(better, ids, b, ok)`:
    ```
-   type error: cannot unify IsTrue(isBestThree(more, es, b)) with IsTrue(isBestThree(better, es, b))
+   type error: cannot unify IsTrue(isBestThree(more, ids, b)) with IsTrue(isBestThree(better, ids, b))
    ```
 5. **A non-strict order.** Change `fewer` to `a <= b`. It compiles, but the `strict` check refuses
    every board: `no certified answer`.
+6. **A made-up entry.** Let `countIds` add `MkEntry(99, 0)`. It compiles, the board puts 99 first,
+   and `counted` refuses: `no certified answer`.
 
 ## What is *not* proven
 
-The same as in part 1: nothing proves that `rank` passes the check. A bug there gives a refusal,
-never a wrong answer. Part 2 adds one more limit: strictness of `better` is checked at run time,
-on the counts involved, not proven once for all inputs.
+The same as in part 1: nothing proves that counting and ranking pass the check (a bug there gives
+a refusal, never a wrong answer), and the specification, parsing and compiler are trusted. Part 2
+adds one more limit: strictness of `better` is checked at run time, on the counts involved, not
+proven once for all inputs.

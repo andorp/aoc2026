@@ -36,10 +36,14 @@ Split the program in two:
     `Int`: only `Nat` lets the checker refute impossible cases. With a `Nat` index, `head`/`tail`
     are total.
   - **The answer as a certified function.** Write the puzzle's question as a `Bool` check on the
-    result (`isTopThree(es, b)`). Make the answer function require
+    result (`isTopThree(ids, b)`). Make the answer function require
     `erased ok : IsTrue(check(...))`, and produce the proof with `whenTrue(check, (ok) => …, None)`.
     The algorithm itself can stay unproven: a bug in it gives a refusal (`None`), never a wrong
     number. This is a **certifying algorithm**.
+  - **State the check about the input, not about intermediate results.** Day 1's first certificate
+    checked the board against our own count table, so a counting bug was certified. The check
+    must mention only the parsed input (Day 1's `ids`); everything computed from it is a hint.
+    A literal, slow specification is fine if it runs in time (Day 1: about 4 million steps).
   - **Finite domains: proof by computation.** If a property ranges over a small `data` type,
     split on every variable with or-patterns and close each case with `trivial` (Day 2's
     `distCorrect`, 36 cases; `noTies`, 216 cases).
@@ -82,9 +86,12 @@ loop, `showInt` needs an import.
    To run both bundles on a single input, use `scripts/run.sh <day> [part] [input]`.
    **Report compiler issues upstream.** Any miscompile, checker bug, misleading error or doc
    mismatch is reported to the FableScript maintainers, with a minimal reproducer, control cases
-   and the fable version. Where and how to report is in the local `/solve-day` command, not in
-   this repository. **Never mention the upstream issues (numbers, links, tracker) in this
-   repository**: describe the problem itself instead.
+   and the fable version. So is anything missing from the libraries that would have been
+   convenient: a missing **function** (e.g. a parser that returns `Option`), a missing **library**
+   (a data structure, grids, graphs), or a missing **certified part** of an existing library (a
+   lemma, a proven property, a proof-carrying variant). Where and how to report is in the local
+   `/solve-day` command, not in this repository. **Never mention the upstream issues (numbers,
+   links, tracker) in this repository**: describe the problem itself instead.
 5. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
    example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
    introduce a logic bug that the types can't see. Record the *real* error messages for the
@@ -119,9 +126,10 @@ Same as part 1: the example answer from the text, plus a reference from the shel
 ### 2. Find what changes, and what breaks
 
 Part 2 is usually part 1 with one thing changed: the order, the size, or the rule. Before editing,
-ask **which of part 1's design choices relied on the thing that changed**. On Day 1, the count-0
-placeholders worked only for "most common". For "least common" they would win every place, so
-part 2 needed a design without placeholders.
+ask **which of part 1's design choices relied on the thing that changed**. On Day 1, "more
+often" was built into both the ranking and the specification, so part 2 made the order a
+parameter. (Day 1's first draft also used placeholder entries of count 0, which only worked for
+"most common": a wrong state the types allowed, and one reason they were removed.)
 
 ### 3. Reuse, and make the changed thing a parameter
 

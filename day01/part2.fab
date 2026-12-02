@@ -12,8 +12,8 @@
 //
 // Part 2 is part 1 with the order reversed:
 //
-//   (a) "Analyze your list of IDs again"            -> reuse part 1's parsing and
-//                                                      counting (imported)
+//   (a) "Analyze your list of IDs again"            -> reuse part 1's parsing,
+//                                                      counting and checks (imported)
 //   (b) "the three least common IDs"                -> rank by count, but with the
 //                                                      order as a PARAMETER   (section 1)
 //   (c) "the three IDs which appear least often"    -> the same specification as
@@ -22,11 +22,10 @@
 //   (d) "multiply together the three IDs"           -> the product, allowed only
 //                                                      with proof of (c)       (section 2)
 //
-// Reversing the order breaks one thing in part 1: its board starts out filled
-// with placeholder entries of count 0, which are beaten by every real entry
-// when we want the MOST common, but would win when we want the LEAST common.
-// So this part has no placeholders: the board is seeded with the first three
-// real entries. As in part 1, a tie for third place gives no answer.
+// Part 1's ranking and specification both have "more often" built in. Here the
+// order becomes a parameter, and the same code answers both parts. As in part
+// 1, the specification is about the ID list itself, and a tie for third place
+// gives no answer.
 
 import { readText } from "fable:fs"
 import { args } from "fable:env"
@@ -34,9 +33,10 @@ import { showInt } from "fable:int"
 import { List, Cons, Nil, foldl, all } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat } from "fable:nat"
-import { Vec, VNil, VCons, toList } from "fable:vec"
+import { Vec, VNil, VCons } from "fable:vec"
 import { IsTrue, whenTrue } from "fable:prop"
-import { Entry, MkEntry, Board, parseIds, countIds, first, second, third, occursIn } from "./part1.fab"
+import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
+         occurrences, counted, differentIds, onPodium, showBoard } from "./part1.fab"
 
 // ---------------------------------------------------------------------------
 // 1. Ranking, generic over the order
@@ -49,10 +49,8 @@ import { Entry, MkEntry, Board, parseIds, countIds, first, second, third, occurs
 function fewer(a : Int, b : Int) -> Bool = a < b   // part 2
 function more(a : Int, b : Int) -> Bool  = a > b   // part 1, as a check
 
-// Not in the challenge directly: to build a board without placeholders we must
-// be able to add an entry to a board that is not full yet. `grow` inserts `e`
-// at its place by `better` and makes the board ONE LONGER. The type says so:
-// Vec[k] in, Vec[S(k)] out.
+// Part 1's `grow`, with the order as a parameter: insert `e` at its place by
+// `better`, making the board ONE LONGER (Vec[k] in, Vec[S(k)] out).
 function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switch v {
   VNil => VCons(e, VNil);
   VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
@@ -74,10 +72,9 @@ function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] = switch v {
 function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] =
   dropLast(grow(better, e, v))
 
-// Challenge: "Analyze your list of IDs again". Seed the board with the first
-// three real entries, grown from the empty vector, so its length goes
-// Z -> S(Z) -> S(S(Z)) -> S(S(S(Z))), exactly a Board. Then insert the rest.
-// With fewer than three distinct IDs there is no top three: `None`.
+// Challenge: "Analyze your list of IDs again". As in part 1: seed the board
+// with the first three real entries (Z -> S(Z) -> S(S(Z)) -> S(S(S(Z)))), then
+// insert the rest. Fewer than three different IDs: `None`.
 function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> = switch es {
   Nil => None;
   Cons(e0, r0) => switch r0 {
@@ -96,48 +93,48 @@ function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> 
 // 2. The specification, and the certified answer
 // ---------------------------------------------------------------------------
 
-function onPodium(e : Entry, b : Board()) -> Bool =
-  e.id === first(b).id || e.id === second(b).id || e.id === third(b).id
+// Helper: each of the three podium counts is better than `n`.
+function beatsAll(better : (Int, Int) -> Bool, b : Board(), n : Int) -> Bool =
+  better(first(b).count, n) && better(second(b).count, n) && better(third(b).count, n)
 
-// Challenge: "the three IDs which appear least often", stated precisely, with
-// "least" as the parameter `better`:
-//   - "IDs ... in the list":   the three places come from the input  (genuine)
-//   - "the THREE IDs":         they are three different IDs           (distinct)
+// Challenge: "the three IDs which appear least often", stated precisely about
+// the ID list `ids`, with "least" as the parameter `better`:
+//   - "IDs ... in the list":   each place's ID is in the list, with its
+//                              true count                            (counted)
+//   - "the THREE IDs":         they are three different IDs          (differentIds)
 //   - "appear LEAST OFTEN":    each of the three is strictly better
-//                              than every other ID                    (beaten)
+//                              than every other ID in the list       (beaten)
 //   - and `better` really is strict at the three podium counts       (strict)
+// `counted` also rules out a made-up entry: its count would have to be 0, and
+// for "least often" a count of 0 would otherwise win.
 // Why `strict`: a tie means another ID has the same count as a podium ID. If
 // `better` said "true" on equal counts (say `<=` by mistake), `beaten` would
 // accept the tie and we would answer with an arbitrary choice. We cannot PROVE
 // `!(n < n)` for an unknown Int (the checker does not reason about `<`), so we
 // check it on the actual counts, which is exactly where it matters.
 // With `better = more` this is exactly part 1's question.
-function isBestThree(better : (Int, Int) -> Bool, es : List<Entry>, b : Board()) -> Bool {
-  const a = first(b);
-  const c2 = second(b);
-  const c3 = third(b);
-  const genuine = occursIn(a, es) && occursIn(c2, es) && occursIn(c3, es);
-  const distinct = a.id !== c2.id && a.id !== c3.id && c2.id !== c3.id;
-  const strict = !better(a.count, a.count) && !better(c2.count, c2.count) && !better(c3.count, c3.count);
-  const beaten = all((e : Entry) => onPodium(e, b)
-                       || (better(a.count, e.count) && better(c2.count, e.count) && better(c3.count, e.count)),
-                     es);
-  return genuine && distinct && strict && beaten;
+function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) -> Bool {
+  const strict = !better(first(b).count, first(b).count) && !better(second(b).count, second(b).count)
+              && !better(third(b).count, third(b).count);
+  const beaten = all((x : Int) => onPodium(x, b) || beatsAll(better, b, occurrences(ids, x)), ids);
+  return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
+      && differentIds(b) && strict && beaten;
 }
 
 // Challenge: "What do you get if you multiply together the three IDs which
 // appear least often?" The proof `ok` names the order too: a proof for `more`
 // cannot be used where one for `fewer` is required.
-function podiumProduct(better : (Int, Int) -> Bool, es : List<Entry>, b : Board(),
-                       erased ok : IsTrue(isBestThree(better, es, b))) -> Int {
-  return first(b).id * second(b).id * third(b).id;
-}
+function podiumProduct(better : (Int, Int) -> Bool, ids : List<Int>, b : Board(),
+                       erased ok : IsTrue(isBestThree(better, ids, b))) -> Int =
+  first(b).id * second(b).id * third(b).id
 
-// Rank, check against the specification, and only on success multiply.
-function answer(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Int> = switch rank(better, es) {
-  None => None;
-  Some(b) => whenTrue(isBestThree(better, es, b), (ok) => Some(podiumProduct(better, es, b, ok)), None);
-}
+// Rank the counted entries, check against the specification on the ID list,
+// and only on success multiply.
+function answer(better : (Int, Int) -> Bool, ids : List<Int>, es : List<Entry>) -> Option<Int> =
+  switch rank(better, es) {
+    None => None;
+    Some(b) => whenTrue(isBestThree(better, ids, b), (ok) => Some(podiumProduct(better, ids, b, ok)), None);
+  }
 
 // ---------------------------------------------------------------------------
 // 3. Running it
@@ -148,25 +145,19 @@ function showAnswer(r : Option<Int>) -> String = switch r {
   None => "no certified answer";
 }
 
-// Not needed for the answer. Printing the board lets us compare against the
-// example: "the three least common IDs are 45, 78, and 55".
-effect function showBoard(r : Option<Board()>) -{IO}-> Unit {
-  switch (r) {
-    None => { print("fewer than three distinct IDs"); return {}; }
-    Some(b) => {
-      for (e of toList(b)) { print(strcat(strcat(showInt(e.id), " x"), showInt(e.count))); }
-      return {};
-    }
-  }
-}
-
 // Prints the part 2 board and answer, then part 1's answer computed by the
 // same generic code with `more`, as a cross-check against part1.fab.
 effect function main() -{IO}-> Unit {
   const path = switch args()! { Cons(p, rest) => p; Nil => "day01/input"; };
   const txt = switch readText(path)! { Some(t) => t; None => ""; };
-  const es = countIds(parseIds(txt)!)!;
-  showBoard(rank(fewer, es))!;
-  print(showAnswer(answer(fewer, es)));
-  print(strcat("(part 1 via the same code: ", strcat(showAnswer(answer(more, es)), ")")));
+  switch (parseIds(txt)) {
+    None => { print("the list contains a line that is not an ID"); return {}; }
+    Some(ids) => {
+      const es = countIds(ids)!;
+      showBoard(rank(fewer, es))!;   // for the example: "the three least common IDs are 45, 78, and 55"
+      print(showAnswer(answer(fewer, ids, es)));
+      print(strcat("(part 1 via the same code: ", strcat(showAnswer(answer(more, ids, es)), ")")));
+      return {};
+    }
+  }
 }
