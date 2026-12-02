@@ -93,6 +93,10 @@ Follow `day01/part1.fab`:
   loop. Use an expression `switch`, e.g. `print(switch x { … })`.
 - `showInt` must be imported (`fable:int`). Only `print`, `strcat` and the four prelude traits
   need no import.
+- `<`, `>` etc. on an unknown `Int` don't reduce, so e.g. `IsFalse(n < n)` can't be proven. For
+  facts like that, check at run time and carry `IsTrue`, or index by `Nat`.
+- A part can reuse another part's code: `export { … }` in `part1.fab`, then
+  `import { … } from "./part1.fab"`.
 - Use typed holes (`?name`) and `fable query goal file.fab@?name` to explore a goal.
 
 Working input skeleton:

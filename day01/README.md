@@ -253,3 +253,221 @@ Nothing proves that `rank` always passes the check. A buggy `rank` leads to a re
 wrong answer. Proving `rank` correct would take order lemmas about `Int` comparisons (`a > b`
 implies …). The checker evaluates `>` only on known numbers and has no built-in facts about it on
 unknowns. We may build that machinery on a later day.
+
+---
+
+# Part 2: the three *least* common IDs
+
+**Puzzle.** The same list, but now multiply the three IDs that occur *least* often. For the example
+these are 55 (once), 45 (twice) and 78 (three times): `55 × 45 × 78 = 193050`.
+
+```
+fable run day01/part2.fab day01/example   # 193050
+fable run day01/part2.fab day01/input
+```
+
+Today's new ideas:
+
+- **Functions as parameters, inside types.** The order becomes an argument, and it shows up in the
+  type of the proof.
+- **Growing a vector's length on purpose.** `Vec[k] → Vec[S(k)]` and back, with the
+  type checker tracking the length at each step.
+
+## Why part 1's code doesn't just flip
+
+The obvious change is to replace `>` with `<` in `beats`. That gives the wrong answer, because part
+1's board starts out as three placeholders with count 0:
+
+```fable
+replicate(Three, MkEntry(0, 0))   // part 1
+```
+
+When looking for the *most* common IDs, every real ID (count ≥ 1) beats a placeholder. When looking
+for the *least* common, nothing beats count 0, so the placeholders keep their places. Part 1's
+certificate would then refuse, because the placeholders aren't `genuine`. So we would get no answer
+rather than a wrong one, but still no answer.
+
+Part 2 therefore removes placeholders altogether. The board is built from real entries only, and
+the order is a parameter so that the same code serves both parts.
+
+## Reuse: importing from part 1
+
+`part1.fab` exports what both parts share, and `part2.fab` imports it (Hitchhiker §13):
+
+```fable
+import { Entry, MkEntry, Board, parseIds, countIds, first, second, third, occursIn } from "./part1.fab"
+```
+
+`first`, `second` and `third` are still the total readers from part 1. They work on any `Board()`,
+no matter how it was built.
+
+## The order is a parameter
+
+```fable
+function fewer(a : Int, b : Int) -> Bool { return a < b; }   // part 2
+function more(a : Int, b : Int) -> Bool  { return a > b; }   // part 1, as a check
+```
+
+Everything below takes `better : (Int, Int) -> Bool`. `main` runs the same code with `more` and
+prints part 1's answer next to part 2's, as a cross-check.
+
+## `grow`: a vector one longer
+
+To seed the board without placeholders, we need to insert into a board that isn't full yet, so
+that it gets longer:
+
+```fable
+function grow<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] {
+  return switch v {
+    VNil => VCons(e, VNil);
+    VCons(h, t) => better(e.count, h.count) ? VCons(e, v) : VCons(h, grow(better, e, t));
+  };
+}
+```
+
+The result type `Vec<Entry>[S(k)]` promises exactly one more element. In the `VNil` arm the goal
+refines to `Vec<Entry>[S(Z)]`, a single element. In the `VCons` arm, `grow(better, e, t)` has
+length `S(m)`, and putting `h` in front makes it `S(S(m))`, which is `S(k)` because `k = S(m)` in
+that arm.
+
+## `dropLast`, and insertion as "grow, then drop"
+
+```fable
+function dropLast<k : Nat>(v : Vec<Entry>[S(k)]) -> Vec<Entry>[k] {
+  return switch v {
+    VCons(h, t) => switch t {
+      VNil => VNil;                              // k = Z: h was the last one
+      VCons(h2, t2) => VCons(h, dropLast(t));    // k = S(m): keep h, drop from the rest
+    };
+  };
+}
+
+function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[k] {
+  return dropLast(grow(better, e, v));
+}
+```
+
+`dropLast` accepts only a vector of length `S(k)`. The outer `switch` therefore has no `VNil` arm:
+the checker *refutes* it, just as inside `head`. Part 1 needed a special `push` helper to keep the
+length fixed. Here `insert` is a one-line composition, and its correctness *as far as length goes*
+is plain from the types: `S(k)` after `grow`, `k` after `dropLast`.
+
+(No nested patterns in FableScript, so `dropLast` uses a `switch` inside a `switch`.)
+
+## Seeding: counting to three in the type
+
+```fable
+function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> {
+  return switch es {
+    Nil => None;
+    Cons(e0, r0) => switch r0 {
+      Nil => None;
+      Cons(e1, r1) => switch r1 {
+        Nil => None;
+        Cons(e2, rest) => Some(foldl(
+          (bd : Board(), e : Entry) => insert(better, e, bd),
+          grow(better, e2, grow(better, e1, grow(better, e0, VNil))),
+          rest));
+      };
+    };
+  };
+}
+```
+
+`VNil` has length `Z`. Three `grow`s give `S(S(S(Z)))`, which the checker confirms equals
+`Board()` by unfolding `Board` and `Three` (conversion by evaluation, §7). From then on, `insert`
+keeps the length at three. With fewer than three distinct IDs there's nothing to rank, and the
+`Option` says so honestly.
+
+## The specification, generic over the order
+
+```fable
+function isBestThree(better : (Int, Int) -> Bool, es : List<Entry>, b : Board()) -> Bool {
+  const a = first(b);
+  const c2 = second(b);
+  const c3 = third(b);
+  const genuine = occursIn(a, es) && occursIn(c2, es) && occursIn(c3, es);
+  const distinct = a.id !== c2.id && a.id !== c3.id && c2.id !== c3.id;
+  const strict = !better(a.count, a.count) && !better(c2.count, c2.count) && !better(c3.count, c3.count);
+  const beaten = all((e : Entry) => onPodium(e, b)
+                       || (better(a.count, e.count) && better(c2.count, e.count) && better(c3.count, e.count)),
+                     es);
+  return genuine && distinct && strict && beaten;
+}
+```
+
+This is part 1's check, rephrased: "each podium entry is strictly *better* than every other entry",
+rather than "every other count is below the floor". There is one new condition, `strict`, discussed
+below.
+
+The proof now names the order:
+
+```fable
+function podiumProduct(better : (Int, Int) -> Bool, es : List<Entry>, b : Board(),
+                       erased ok : IsTrue(isBestThree(better, es, b))) -> Int {
+  return first(b).id * second(b).id * third(b).id;
+}
+```
+
+`ok`'s type mentions the *function* `better`. A proof that `b` is the top three by `more` is a
+different type from a proof that it is the top three by `fewer`, and one can't be passed where the
+other is expected (see "Try breaking it" below).
+
+## The `strict` condition, and what we can't prove
+
+The certificate relies on `better` being *strict*: false when the counts are equal. Otherwise a
+tie for third place passes `beaten`. We tested this by changing `fewer` to `<=` *before* adding
+`strict`. On the input `1 2 3 4 5 5`, where 1, 2, 3 and 4 all occur once, the program printed
+`24`. That is an arbitrary pick among the tied IDs, reported as if it were the answer.
+
+The best fix would be a proof: `erased irrefl : (n : Int) -> IsFalse(better(n, n))`. But the checker
+evaluates `<` only on known numbers:
+
+```
+type error: cannot unify Truth with IsFalse(fewer(n, n))
+```
+
+So instead we *check* strictness at the three podium counts. That is exactly where it matters: a
+tie means some other entry has the same count as a podium entry. With the check in place, the `<=`
+mistake produces `no certified answer` on every input instead of a wrong number.
+
+## Running it
+
+```
+$ fable run day01/part2.fab day01/example
+55 x1
+45 x2
+78 x3
+193050
+(part 1 via the same code: 186276)
+```
+
+## Try breaking it
+
+The messages below are the real ones from fable 0.48.0.
+
+1. **`grow` forgets to grow.** Write `VNil => VNil;`:
+   ```
+   type error: cannot unify Vec<Entry>[Z] with Vec<Entry>[S(Z)]
+   ```
+2. **`insert` forgets to drop.** Write `return grow(better, e, v);`:
+   ```
+   type error: cannot unify Vec<Entry>[S(k)] with Vec<Entry>[k]
+   ```
+3. **Seed with only two entries.** Drop the `e2` `grow` from `rank`:
+   ```
+   type error: cannot unify Vec<Entry>[S(S(Z))] with Board() (that is, Vec<Entry>[S(S(S(Z)))], …)
+   ```
+4. **Check by one order, answer by another.** In `answer`, test `isBestThree(more, es, b)` but
+   call `podiumProduct(better, es, b, ok)`:
+   ```
+   type error: cannot unify IsTrue(isBestThree(more, es, b)) with IsTrue(isBestThree(better, es, b))
+   ```
+5. **A non-strict order.** Change `fewer` to `a <= b`. It compiles, but the `strict` check refuses
+   every board: `no certified answer`.
+
+## What is *not* proven
+
+The same as in part 1: nothing proves that `rank` passes the check. A bug there gives a refusal,
+never a wrong answer. Part 2 adds one more limit: strictness of `better` is checked at run time,
+on the counts involved, not proven once for all inputs.

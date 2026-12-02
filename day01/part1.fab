@@ -204,3 +204,6 @@ effect function main() -{IO}-> Unit {
     None => "no certified answer: the board is not the unique top three";
   });
 }
+
+// Shared with part 2 (day01/part2.fab).
+export { Entry, MkEntry, Three, Board, parseIds, countIds, first, second, third, occursIn }
