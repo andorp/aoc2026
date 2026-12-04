@@ -90,7 +90,9 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
       let the checker evaluate (Day 2's `distCorrect`, `noTies`);
    3. *by proof*, with lemmas, structural recursion and `Id`, when it is worth the effort.
       A good split: run a cheap test, and prove once that it implies the literal statement
-      (Day 4: a clash for every shorter length proves `NoShorter`, "no shorter program works");
+      (Day 4: a clash for every shorter length proves `NoShorter`, "no shorter program works").
+      If the literal statement ranges over too much to test (all programs, all paths), write it
+      as a Π type into `Prop`, not a `Bool`, and prove it from the cheap test;
    4. *by a run-time certificate*: a **certifying algorithm**. The answer is a proof-carrying
       value, `data Answer(input) { MkAnswer(x, erased ok : IsTrue(spec(input, x))) }`, and
       `whenTrue` produces the proof. A bug then gives a refusal, never a wrong number. Put the
@@ -122,18 +124,38 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
    - State the complexity of the algorithm **and** of the checker in the code notes, and measure.
 6. **Make proofs free.** Erased proofs must vanish from the JavaScript. Check the emitted code
    (`dayXX/js/`): a proof in a built-in Σ pair is *not* erased.
-7. **Name the trusted base.** Each README ends with "What is *not* proven": the specification
-   itself, parsing, the compiler.
-8. **Break it on purpose** and keep what the experiments teach, including the cases where a
+7. **No paper proofs: translate them into FableScript.** Whenever the design relies on an
+   argument made in prose (in a comment, the README or the design notes: "a clash rules this
+   length out", "this test implies the spec", "the loop keeps this invariant"), that argument is
+   a lemma to write as an `erased function`, not a sentence to trust. A paper argument that links
+   the run-time check to the specification is the weakest point of a certificate: if it is wrong,
+   the program certifies wrong answers. Day 4's first version argued on paper that a clash rules a
+   length out, and nothing actually stood in the way of proving it. To translate one:
+   - state each step of the argument as a type: a Π type for "for all", `IsTrue`/`IsFalse` for
+     `Bool` facts, `Id` for equalities, and write the theorem's type before its proof;
+   - if the proof gets stuck on the representation, **change the representation**, not the
+     goal: Day 4 replaced `Int` `%` with the printer's own `Nat` counter, and the arithmetic
+     argument became a structural induction. The spec must stay obviously the puzzle's rule;
+   - prove it with small lemmas over variables (`andL`, `contra`, `byCases`), splitting by
+     `if`/`switch`, and explore goals with holes (`?name`, `fable query goal`);
+   - only if it is truly impractical (a library axiom is missing, the checker refuses it), keep
+     the argument, say so in "What is *not* proven" with the reason, and report the missing piece
+     upstream.
+8. **Name the trusted base.** Each README ends with "What is *not* proven": the specification
+   itself, parsing, the compiler, and nothing else unless a step above explains why. Re-read the
+   README and the code comments for "argued", "clearly", "it follows", "on paper": each one is
+   either a proof in the `.fab` file or an entry here.
+9. **Break it on purpose** and keep what the experiments teach, including the cases where a
    "bug" is harmless (Day 2's "forget to move").
 
 Stay pragmatic. Parsing and heavy I/O can stay in plain effectful code (`-{IO}->`, `Array`,
 `HashMap`, `Heap`): that is where the fast algorithm usually lives. Keep the solution fast enough
 for the real input (step 5). If a proof would be impractical, say why in the tutorial rather than
-faking it.
+faking it, or leaving it as a paper argument (step 7).
 
 The toolbox so far: indexed families (`Vec<A>[n]`, `Fin[n]`; §6, §19), `prop` proofs and
-`Id<A>[x, y]` (§9), refinement by `switch` so impossible cases are omitted (§5), structural
+`Id<A>[x, y]` (§9), Π types into `Prop` for "for all" claims and `IsTrue` lemmas proven by case
+split (§7, §9; Day 4), refinement by `switch` so impossible cases are omitted (§5), structural
 recursion and `decreasing` for totality (§24, §25), `Dec(b)` for decisions with evidence, derived
 instances (§16), erasure (§23).
 

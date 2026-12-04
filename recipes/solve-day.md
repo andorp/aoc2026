@@ -61,6 +61,13 @@ Split the program in two:
     a check that is as slow as brute force defeats the purpose. Prefer verifying a witness or
     local conditions over recomputing; if no cheap check exists, prove the property or certify
     less and say so.
+  - **No paper proofs.** Write down every argument the design relies on ("a clash rules this
+    length out", "the cheap test implies the spec"). Each one is a lemma: state it as a type
+    (a Π type into `Prop` for "for all"), then prove it in the `.fab` file as an `erased
+    function` (`CLAUDE.md` strategy step 7). Choose the representation with that proof in mind:
+    Day 4's printer counts instructions with a `Nat` counter instead of `Int` `%`, so "the same
+    instruction" is `natEq(t, s)` and the proof is structural. Plan the proof in the design, not
+    after the code works: an argument that stays in prose is a hole in the certificate.
   - **What can't be proven:** facts about `<`/`>` on unknown `Int`s don't reduce. Check them at run
     time inside the certificate instead (Day 1 part 2's `strict`).
 
@@ -74,6 +81,11 @@ Use the format in `CLAUDE.md` ("Solution file format"):
 3. A `Challenge:` note above every definition, quoting the sentence that makes it necessary (or
    saying it is a helper the puzzle doesn't ask for directly).
 4. `main` takes the input path as its first argument and defaults to `dayXX/input`.
+
+Write the proof section as part of the file, not as a later improvement: the theorem's type
+first (with a hole, `?proof`, and `fable query goal dayXX/part1.fab@?proof` to see the goal), then
+small lemmas over variables. `CLAUDE.md`'s gotchas list the `IsTrue` idioms (`if` on a `Bool`
+variable, `switch p { }` on `IsTrue(false)`).
 
 Iterate with `fable check dayXX/part1.fab`. When the checker refuses something, look it up in
 `fablescript/HITCHHIKER-GUIDE.md`, then the same section number in `HANDBOOK.md`. Things we hit on
@@ -104,12 +116,19 @@ loop, `showInt` needs an import.
    links, tracker) in this repository**: describe the problem itself instead.
 5. **Time it.** `scripts/run.sh <day> <part>` on the input: both bundles should finish well under a
    second. If not, find whether the algorithm or the checker is the cost, and fix that (step 2).
-   Also try a larger input (the real one repeated or scaled) when part 2 is likely to scale it.
+   Always try a larger input too (the real one repeated ×3 and ×10): Day 4's certified list
+   overflowed node's stack at ×3 although the input itself ran fine. Every recursion over the
+   input, including the one that builds the certified answer, must be a loop or a tail call.
 6. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
    example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
    introduce a logic bug that the types can't see. Record the *real* error messages for the
    tutorial. If a variant gives a wrong answer silently, that is a gap: strengthen the certificate
    and run the variant again. Day 1 part 2 found its `strict` condition this way.
+   Include variants that attack the proof: skip the run-time test the proof relies on, weaken
+   it (Day 4: a clash at any distance, one length too few), or hand `trivial` to the theorem.
+   Each must be a **type error**, not a refusal at run time; if one compiles, a step of the
+   argument is not in the proof yet. In the README, say for each variant which of the two
+   caught it: the checker or the certificate.
 
 ### 5. Write the tutorial: `dayXX/README.md`
 
@@ -119,6 +138,14 @@ type guarantees. Teach the algorithm as well: the naive approach and why it is t
 numbers), the technique, its complexity, how it looks in FableScript, and what the certificate
 costs. Then running it, "Try breaking it" with the real messages, and "What is *not*
 proven", stated honestly.
+
+Teach the proof as well: the theorem's type and what it says in words, the key lemma in full, and
+the representation choice that made it structural. Before handing over, search the README and the
+`.fab` comments for prose arguments ("argued", "clearly", "it follows", "on paper", "because …
+always"). Each must point to a proof in the code; if one doesn't, translate it into FableScript
+(part 1, step 2) or list it under "What is *not* proven" with the reason. Check factual claims in
+comments by running them too: Day 4 once claimed that reading past the end gives the first
+instruction, and it gives the last.
 
 Every ```` ```fable ```` snippet must be a copy of the running code. Check it with a script: every
 non-blank snippet line must appear in the `.fab` file (Day 1 used a short Python loop).
@@ -159,7 +186,8 @@ parameter. (Day 1's first draft also used placeholder entries of count 0, which 
 
 ### 4. Write, verify, break, document
 
-Repeat part 1's steps 3–5 for `part2.fab`. Part 2 often scales the problem (more steps, a bigger
+Repeat part 1's steps 3–5 for `part2.fab`, including the proofs: a part 1 lemma that still
+applies is imported, not re-argued, and a new argument is proven, not written in prose. Part 2 often scales the problem (more steps, a bigger
 grid, a longer run): re-estimate the complexity of both the algorithm and the checker first.
 
 - The same file format, with its own `READING THE CHALLENGE (dayXX/part2.md)` block.
