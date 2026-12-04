@@ -22,7 +22,7 @@
 //                                     and `NoShorter` (imported)
 //   (c) "the single giant barcode": 20,000 spots instead of at most 8.
 //        Part 1's test (every pair of spots, for every shorter length)
-//        would take ~10^9 steps. So the program now hands the checker a
+//        takes 7.4 s on this barcode. So the program now hands the checker a
 //        WITNESS for every shorter length: two known spots of different
 //        colors a whole number of lengths apart. The test is cheap
 //        (section 1) and a new proof shows that a witness rules the
@@ -171,24 +171,21 @@ erased function leSelf(k : Nat) -> IsTrue(natLeq(k, k)) = switch k {
   S(k1) => leSelf(k1);
 }
 
-// Helper: rewrite the condition of `b ? x : y` (here: `nextSlot`'s).
-erased function pick(b : Bool, v : Bool, same : Id<Bool>[b, v], x : Nat, y : Nat) -> Id<Nat>[b ? x : y, v ? x : y] =
-  switch same { Refl => Refl; }
-
-// From 0, the counter counts up: after n <= k steps it is n.
+// From 0, the counter counts up: after n <= k steps it is n. The last step
+// rewrites `nextSlot`'s condition `natEq(n1, k)` to `false` with `cong`.
 erased function stepUp(n : Nat, k : Nat, le : IsTrue(natLeq(n, k))) -> Id<Nat>[stepN(n, Z, k), n] =
   switch n {
     Z => Refl;
     S(n1) => trans(stepLast(n1, Z, k),
       trans(cong((t : Nat) => nextSlot(t, k), stepUp(n1, k, leDown(n1, k, le))),
-        pick(natEq(n1, k), false, ltNotEq(n1, k, le), Z, S(n1))));
+        cong((c : Bool) => c ? Z : S(n1), ltNotEq(n1, k, le))));
   }
 
 // After S(k) steps from 0 it is 0 again: k steps up to k, then the wrap.
 erased function backToStart(k : Nat) -> Id<Nat>[stepN(S(k), Z, k), Z] =
   trans(stepLast(k, Z, k),
     trans(cong((t : Nat) => nextSlot(t, k), stepUp(k, k, leSelf(k))),
-      pick(natEq(k, k), true, eqSelf(k), Z, S(k))))
+      cong((c : Bool) => c ? Z : S(k), eqSelf(k))))
 
 // The period: wherever the printer is after a steps, S(k) more steps bring
 // it back there. (Swap the two runs, then use `backToStart`.)
@@ -373,11 +370,9 @@ function certify(code : List<Spot>, found : Found) -> Option<Fewest(code)> =
       None),
     None)
 
-effect function fewestOf(code : List<Spot>) -{IO}-> Option<Int> {
-  return switch search(code)! {
-    None => None;
-    Some(found) => switch certify(code, found) { None => None; Some(f) => Some(size(f.prog)); };
-  };
+effect function fewestOf(code : List<Spot>) -{IO}-> Option<Int> = switch search(code)! {
+  None => None;
+  Some(found) => switch certify(code, found) { None => None; Some(f) => Some(size(f.prog)); };
 }
 
 // Cross-check: part 1's total, each line certified by witnesses.

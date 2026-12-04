@@ -324,9 +324,9 @@ Follow `day01/part1.fab`:
   the file name (`6-x…$m$tryLength`), not a JS identifier, and the only message is
   `Invalid or unexpected token`. `--opt` works. Name scratch variants `v6-…`, not `6-…`.
 - **Rewriting with an equation about an expression.** `if`/`switch` refine only variables. Prove
-  `Id<Bool>[natEq(n, k), false]` by induction, then substitute it through a lemma over variables:
-  `pick(b, v, same : Id<Bool>[b, v], x, y) -> Id<Nat>[b ? x : y, v ? x : y] = switch same { Refl => Refl; }`.
-  Chain equalities with `fable:id`'s `trans`/`cong` (implicit endpoints). Day 4 part 2.
+  `Id<Bool>[natEq(n, k), false]` by induction, then `cong((c : Bool) => c ? Z : S(n), eqn)`: the
+  checker unfolds `nextSlot(n, k)` to that lambda applied to `natEq(n, k)`. Chain equalities with
+  `fable:id`'s `trans`/`cong` (implicit endpoints). Day 4 part 2's `stepUp`.
 - **Periodicity without arithmetic** (Day 4 part 2): for a step function iterated by `stepN`,
   prove "one step first or last" (`stepLast`), then "n and a steps commute" (`stepSwap`), then
   the period from 0 only (`backToStart`); `stepSwap` carries it to every reachable state. No

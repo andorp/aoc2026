@@ -659,18 +659,20 @@ moves it to every other.
 `cong(f, p)` applies `f` to both sides. Their endpoints are implicit, read off the proofs' types,
 so a chain names only its steps.
 
-Two helpers rewrite a `Bool` inside a type. `natEq(n1, k)` is not a variable, so `if` can't refine
-it. Instead, a lemma proves `Id<Bool>[natEq(n1, k), false]`, and `pick` substitutes it into the
-condition of `nextSlot`'s ternary:
+Rewriting a `Bool` inside a type: `natEq(n1, k)` is not a variable, so `if` can't refine it.
+Instead, a lemma proves `Id<Bool>[natEq(n1, k), false]` by induction, and `cong` with a lambda
+substitutes it into the condition of `nextSlot`'s ternary:
 
 ```fable
-erased function pick(b : Bool, v : Bool, same : Id<Bool>[b, v], x : Nat, y : Nat) -> Id<Nat>[b ? x : y, v ? x : y] =
-  switch same { Refl => Refl; }
+    S(n1) => trans(stepLast(n1, Z, k),
+      trans(cong((t : Nat) => nextSlot(t, k), stepUp(n1, k, leDown(n1, k, le))),
+        cong((c : Bool) => c ? Z : S(n1), ltNotEq(n1, k, le))));
 ```
 
-Inside `pick`, `b` *is* a variable, so the `switch` on `Refl` can unify it with `v`. This is the
-general way to rewrite with an equation in FableScript: a small lemma over variables, called with
-the real expressions (part 1's `andL`, `contra` work the same way).
+The checker unfolds `nextSlot(n1, k)` to `natEq(n1, k) ? Z : S(n1)`, which is the lambda applied
+to `natEq(n1, k)`, so the last `cong` turns it into `false ? Z : S(n1)`, which is `S(n1)`. This is
+how to rewrite with an equation about an expression in FableScript: prove the equation, then
+`cong` with the context as a lambda.
 
 **From period to witness.** `oneRound` puts `printsDrop` and `periodic` together: one period
 further on, the printer is at the same instruction. `printsPeriods` repeats it S(m) times, by
@@ -691,7 +693,7 @@ erased function noShorterBy(code : List<Spot>, k : Nat, ws : List<Clash>, all : 
 ```
 
 `witnessBelow` is part 1's `clashBelow` with a list of witnesses alongside the induction on k.
-The whole proof is 21 erased functions, and the checker accepted it on the first try. Planning it before the code
+The whole proof is 20 erased functions, and the checker accepted it on the first try. Planning it before the code
 helped: each lemma's type was written first, and the representation (a `Nat` walk instead of a
 product) was chosen so that each one is an induction over one argument.
 
@@ -730,13 +732,13 @@ cross-check: the input gives 8041, as part 1's own certificate does.
 |---|---|---|---|
 | the input | 20,000 | 1,601 | 263–283 ms |
 | the input, extended with spots printed by its own program | 60,000 | 1,601 | 0.47 s |
-| the same | 200,000 | 1,601 | 1.1 s |
-| the input repeated 3 times | 60,000 | 20,000 | 18 s |
+| the same | 200,000 | 1,601 | 1.1 s (`fable run`: 3.4 s) |
+| the input repeated 3 times | 60,000 | 20,000 | 18 s (`fable run`: 20 s) |
 | the input repeated 10 times | 200,000 | 20,000 | 25 s |
 | part 1's program, the input on one line | 20,000 | 1,601 | 7.4 s |
 
-On the input, the profile splits the time three ways: `reprints` (28%), the search (about 45%),
-and the witnesses. The repeated inputs are a different problem: the barcode no longer has a
+On the input, the profile gives `reprints` 28% and the search about 45%; the witnesses, 1.3
+million list steps, take 1–2%. The rest is start-up, parsing and garbage collection. The repeated inputs are a different problem: the barcode no longer has a
 short program, the answer jumps to 20,000, and both the search and `reprints` are
 O(L · answer). `reprints` costs that because the specification's printer counts in unary:
 `at(ins, s)` and `natEq(s, k)` are O(s). The fix for the search is the O(L log L) FFT route
@@ -821,5 +823,10 @@ the local one with the file name, and `6-witness…$m$tryLength` is not a JavaSc
 - **Nothing between the test and the specification.** That witnesses rule lengths out, including
   the periodicity of the printer, is proven (section 8). Part 1's clash argument isn't used.
 - **The algorithm is checked, not proven**: a bug gives a refusal (variants 6–8, 10, 11).
+- **What happens after the proof is trusted.** `fewestOf` returns `size(f.prog)` as an
+  `Option<Int>`; `size(f.prog) + 1` would compile. The trusted code is that one line of
+  counting, and part 1's `size`.
+- **Not certified: the speed.** On the repeated inputs (answer 20,000) part 2 is
+  O(L · answer); section 9 says what would fix it.
 - **Parsing, the compiler and node** are trusted as in part 1, and all three ways of running
   agree.
