@@ -198,8 +198,8 @@ function onPodium(x : Int, b : Board()) -> Bool = x === first(b).id || x === sec
 // and this check fails rather than letting us pick one arbitrarily.
 //
 // Cost: `beaten` counts again for every ID in the list, O(n^2): about 4 million
-// steps on the real input (2,033 IDs), 50 ms. That is the budget's limit, not
-// its middle: ten times the input takes 1.5 s (README, section 5).
+// steps on the real input (2,033 IDs), some 30 ms of work. It grows fast: ten
+// times the input takes 1.5 s (README, section 5).
 function isTopThree(ids : List<Int>, b : Board()) -> Bool {
   const a = first(b).count;
   const c2 = second(b).count;

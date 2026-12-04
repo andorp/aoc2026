@@ -564,6 +564,9 @@ A certificate runs on every input, so it has a time budget like the algorithm. W
 - **The lookups, now.** A balanced binary search tree of the tree positions answers in about
   log₂ 1290 ≈ 11 comparisons. The whole program now takes **0.3 s**, 5 times faster, and the
   specification is still pure and total.
+- **Scaling.** Algorithm and check are both O(T²) in the number of trees. Tiling the input
+  2 × 2 gives 4 times the trees and takes 4.0 s, 13 times longer, close to the 16 that T² predicts.
+  A much bigger map would need a better idea for *both*, not just the check.
 
 ```fable
 data PosSet { Empty | Split(below : PosSet, at : Pos, above : PosSet) }

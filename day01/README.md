@@ -320,10 +320,20 @@ second).
 **The check.** `isTopThree` must run on every input too. `counted` costs 3 · O(n). `beaten` calls
 `occurrences(ids, x)` for every `x` in the list: O(n²), about 4 million steps, 50 ms in node.
 
-**Scaling it.** We timed `scripts/run.sh`'s optimized build on a list of ten copies of the input
-(20,330 lines, same top three): **1.5 s**, about 27 times longer for 10 times the input, as
-O(n²) predicts (plus garbage collection). So the check, not the algorithm, would be the first
-thing to fail on a bigger input.
+**Scaling it.** We timed the optimized build (best of three) on copies of the input, same top
+three. Node itself takes about 29 ms (the 7-line example), so that is subtracted:
+
+| input | lines | time | work (minus 29 ms) | work ratio |
+|---|---|---|---|---|
+| ×1 | 2,033 | 58 ms | 29 ms | 1 |
+| ×3 | 6,099 | 194 ms | 165 ms | 5.7 |
+| ×5 | 10,165 | 418 ms | 389 ms | 13 |
+| ×10 | 20,330 | 1,492 ms | 1,463 ms | 50 |
+
+O(n²) predicts 9, 25 and 100. The measured ratios are lower because the O(n) parts (parsing, the
+hash count, `counted`) still weigh at small n, and they climb toward n² as n grows: from ×5 to
+×10 the work grows 3.8 times, close to the 4 that n² predicts. So the check, not the algorithm,
+would be the first thing to fail on a bigger input.
 
 **The fix, if it is ever needed.** Sort the list once (`fable:list`'s `sort`, a merge sort,
 O(n log n)) and read every ID's count off its run of equal neighbours: then `beaten` is "every

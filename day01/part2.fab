@@ -74,7 +74,8 @@ function insert<k : Nat>(better : (Int, Int) -> Bool, e : Entry, v : Vec<Entry>[
 
 // Challenge: "Analyze your list of IDs again". As in part 1: seed the board
 // with the first three real entries (Z -> S(Z) -> S(S(Z)) -> S(S(S(Z)))), then
-// insert the rest. Fewer than three different IDs: `None`.
+// insert the rest. Fewer than three different IDs: `None`. Cost: O(u), a
+// top-3 buffer, as in part 1.
 function rank(better : (Int, Int) -> Bool, es : List<Entry>) -> Option<Board()> = switch es {
   Nil => None;
   Cons(e0, r0) => switch r0 {
@@ -113,6 +114,7 @@ function beatsAll(better : (Int, Int) -> Bool, b : Board(), n : Int) -> Bool =
 // `!(n < n)` for an unknown Int (the checker does not reason about `<`), so we
 // check it on the actual counts, which is exactly where it matters.
 // With `better = more` this is exactly part 1's question.
+// Cost: O(n^2), as in part 1 (`beaten` recounts every ID), run once per order.
 function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) -> Bool {
   const strict = !better(first(b).count, first(b).count) && !better(second(b).count, second(b).count)
               && !better(third(b).count, third(b).count);
