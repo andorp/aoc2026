@@ -261,6 +261,14 @@ Follow `day01/part1.fab`:
 - `fable:list`'s `sort`/`sortBy` can't be reached from a type: `totality error: … it reaches
   `sortBy`, whose recursion has no argument that gets structurally smaller`. Use Day 1's
   `sortInts` (merge sort with a `decreasing (fuel)` budget).
+- `Array`, `HashMap` (and `String`, `Map`, …) are builtin type names: import only their functions.
+  `import { Array, arrayFill } from "fable:array"` is refused with the misleading
+  `` scope error: `Array` is a reserved builtin name and cannot be bound by an import alias ``
+  (there is no alias). Day 4.
+- A non-empty `Vec<A>[S(k)]` needs only the `VCons` arm in a `switch` (§5): the type of the
+  printer program in Day 4 (`data Program { MkProgram(k : Nat, ins : Vec<Color>[S(k)]) }`) makes
+  "zero instructions" unwritable. Build one from a list with `VCons(c, fromList(rest))` and
+  `k = lengthNat(rest)`: the types line up with no proof.
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

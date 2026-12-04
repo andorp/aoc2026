@@ -1,0 +1,314 @@
+// Day 4, part 1: the fewest printer instructions that reprint each barcode.
+//
+//   fable run day04/part1.fab day04/example   # 16
+//   fable run day04/part1.fab day04/input
+//
+// The tutorial is day04/README.md. Each definition below has a "Challenge:"
+// note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day04/part1.md)
+// ===========================================================================
+//
+// Stripped of the story, the task has four parts, and the program follows them:
+//
+//   (a) "any of six colors ... whenever a color can't be determined, a
+//        question mark (?)"        -> a barcode is a list of spots, each a
+//                                     known color or smudged             (section 1)
+//   (b) "it will repeat that list of instructions until it has produced a
+//        barcode of the desired length"
+//                                  -> the PRINTER, written as a function,
+//                                     and what it means for its output to
+//                                     match a barcode                    (section 2)
+//   (c) "the shortest sequence of instructions possible"
+//                                  -> the SPECIFICATION of "fewest": this
+//                                     program prints the barcode, and every
+//                                     shorter length has a clash          (section 3)
+//   (d) "What is the total number of required instructions?"
+//                                  -> one certified program per barcode;
+//                                     the total is their lengths' sum    (sections 4, 5)
+//
+// A printer with no instructions prints nothing, so a program has at least
+// one instruction: the type says so. An empty line is not a barcode (how
+// many instructions would it need?), so the program refuses it, and any
+// character other than r, o, y, g, b, v and '?'.
+
+import { readText } from "fable:fs"
+import { args } from "fable:env"
+import { stringSplit, trim, isEmptyStr } from "fable:string"
+import { showInt } from "fable:int"
+import { List, Cons, Nil, reverse, length, lengthNat } from "fable:list"
+import { Option, None, Some } from "fable:option"
+import { Nat, Z, S, natToInt } from "fable:nat"
+import { Vec, VCons, fromList, toList } from "fable:vec"
+import { arrayFill, arrayGetOr, arraySet, arrayToList } from "fable:array"
+import { IsTrue, whenTrue } from "fable:prop"
+
+// ---------------------------------------------------------------------------
+// 1. Barcodes and printer programs
+// ---------------------------------------------------------------------------
+
+// Challenge: "any of six colors: red (r), orange (o), yellow (y), green (g),
+// blue (b), and violet (v)". Six values, so a datatype; `has <Eq>` derives
+// `eq`, which still computes inside types.
+data Color { R | O | Y | G | B | V } has <Eq>
+
+// Challenge: "whenever a color can't be determined, a question mark (?) is
+// given instead". A spot is a color we can read, or one we can't.
+data Spot { Seen(c : Color) | Smudged }
+
+// Challenge: "Each instruction consists of a single color", and the printer
+// repeats the list. A program of zero instructions would have nothing to
+// repeat, so its length is `S(k)`: at least one, by construction. `k` is a
+// field that the type of `ins` names (a dependent record, as Day 3's Forest).
+data Program { MkProgram(k : Nat, ins : Vec<Color>[S(k)]) }
+
+// Challenge: "the printer charges money per instruction". The cost.
+function size(prog : Program) -> Int = natToInt(S(prog.k))
+
+// ---------------------------------------------------------------------------
+// 2. The printer, as the puzzle describes it
+// ---------------------------------------------------------------------------
+
+// Challenge: "it will repeat that list of instructions until it has produced
+// a barcode of the desired length (the final gb ... are cut off)". `left` is
+// what remains of the current pass; when it runs out, the printer starts
+// again from the first instruction. The `VCons` arm is the only one: a
+// `Vec<Color>[S(k)]` can't be empty, so the checker needs no `VNil` arm.
+function printFrom<k : Nat>(ins : Vec<Color>[S(k)], left : List<Color>, n : Nat) -> List<Color> = switch n {
+  Z => Nil;
+  S(m) => switch left {
+    Nil => switch ins { VCons(c, more) => Cons(c, printFrom(ins, toList(more), m)); };
+    Cons(c, more) => Cons(c, printFrom(ins, more, m));
+  };
+}
+
+// The barcode the program prints, `n` colors long.
+function printed(prog : Program, n : Nat) -> List<Color> = switch prog {
+  MkProgram(k, ins) => printFrom(ins, Nil, n);
+}
+
+// Challenge: "matching all of the known colors in the barcode". A smudged
+// spot accepts any color.
+function shows(spot : Spot, c : Color) -> Bool = switch spot {
+  Seen(d) => eq(d, c);
+  Smudged => true;
+}
+
+// Helper: spot by spot. Both lists have the barcode's length when called
+// from `reprints`; a length mismatch would be `false`, never a pass.
+function fits(code : List<Spot>, out : List<Color>) -> Bool = switch code {
+  Nil => switch out { Nil => true; Cons(c, rest) => false; };
+  Cons(spot, rest) => switch out {
+    Nil => false;
+    Cons(c, more) => shows(spot, c) && fits(rest, more);
+  };
+}
+
+// Challenge: "instructions ... that ... produce output matching the known
+// colors in the correct positions".
+function reprints(prog : Program, code : List<Spot>) -> Bool = fits(code, printed(prog, lengthNat(code)))
+
+// ---------------------------------------------------------------------------
+// 3. The specification: no shorter program works
+// ---------------------------------------------------------------------------
+
+// Challenge: "the fewest instructions you could give". A program of length
+// q prints position i with instruction i mod q. So if two known spots, d
+// positions apart with d a multiple of q, have different colors, they would
+// need the same instruction to be two colors: no program of length q prints
+// the barcode. We call that a CLASH for q.
+//
+// "No program of length q works" is a statement about all 6^q programs;
+// a clash is a cheap reason for it. That a clash is enough is the one step
+// we argue on paper instead of checking (README, "What is not proven").
+function differs(c : Color, spot : Spot) -> Bool = switch spot {
+  Seen(d) => !eq(c, d);
+  Smudged => false;
+}
+
+// Helper: does a later spot, `d` positions after a spot of color `c`, clash
+// with it for length q?
+function clashFrom(c : Color, rest : List<Spot>, d : Int, q : Int) -> Bool = switch rest {
+  Nil => false;
+  Cons(spot, more) => (d % q === 0 && differs(c, spot)) || clashFrom(c, more, d + 1, q);
+}
+
+// Challenge: a clash for length q, anywhere in the barcode.
+function clashes(code : List<Spot>, q : Int) -> Bool = switch code {
+  Nil => false;
+  Cons(spot, rest) => switch spot {
+    Seen(c) => clashFrom(c, rest, 1, q) || clashes(rest, q);
+    Smudged => clashes(rest, q);
+  };
+}
+
+// Challenge: "the shortest sequence of instructions possible". Every length
+// from k down to 1 clashes. For a program of length S(k), those are exactly
+// the shorter ones, and recursing on the Nat `k` makes the range impossible
+// to get wrong by one.
+function shorterAllClash(code : List<Spot>, k : Nat) -> Bool = switch k {
+  Z => true;
+  S(j) => clashes(code, natToInt(k)) && shorterAllClash(code, j);
+}
+
+// The specification for one barcode: this program reprints it, and no
+// shorter one can. Cost, for a barcode of length L and a program of length
+// p: O(L) to print and compare, O(L^2) pairs for each of the p - 1 shorter
+// lengths, so O(p L^2); at most 7 x 28 pairs on the input.
+function isFewest(code : List<Spot>, prog : Program) -> Bool =
+  reprints(prog, code) && shorterAllClash(code, prog.k)
+
+// The specification for the list: one fewest program per barcode, in order.
+function allFewest(codes : List<List<Spot>>, progs : List<Program>) -> Bool = switch codes {
+  Nil => switch progs { Nil => true; Cons(p, rest) => false; };
+  Cons(code, rest) => switch progs {
+    Nil => false;
+    Cons(prog, more) => isFewest(code, prog) && allFewest(rest, more);
+  };
+}
+
+// Challenge: "the total number of required instructions".
+function totalFrom(progs : List<Program>, acc : Int) -> Int = switch progs {
+  Nil => acc;
+  Cons(prog, rest) => totalFrom(rest, acc + size(prog));
+}
+
+function total(progs : List<Program>) -> Int = totalFrom(progs, 0)
+
+// ---------------------------------------------------------------------------
+// 4. The algorithm: try lengths 1, 2, ... (plain code, not trusted)
+// ---------------------------------------------------------------------------
+
+// Helper: try to fill a program of length p. Position i is printed by slot
+// i % p; the first known color seen there fills the slot, and a later
+// different one is a clash. O(L) for a barcode of length L.
+effect function tryLength(spots : List<Spot>, p : Int) -{IO}-> Option<List<Color>> {
+  const slots : Array<Option<Color>> = arrayFill(p, None)!;
+  let fine = true;
+  let i = 0;
+  for (spot of spots) {
+    switch spot {
+      Seen(c) => {
+        switch arrayGetOr(slots, i % p, None)! {
+          None => { arraySet(slots, i % p, Some(c))!; }
+          Some(d) => { if (!eq(c, d)) { fine = false; } }
+        }
+      }
+      Smudged => { }
+    }
+    i = i + 1;
+  }
+  if (!fine) { return None; }
+  let ins : List<Color> = Nil;
+  for (slot of arrayToList(slots)!) {
+    ins = Cons(switch slot { Some(c) => c; None => R; }, ins);
+  }
+  return Some(reverse(ins));
+}
+
+// Helper: a non-empty list as a Program. `fromList(rest)` has length
+// `lengthNat(rest)`, which is exactly the `k` the record asks for.
+function asProgram(cols : List<Color>) -> Option<Program> = switch cols {
+  Nil => None;
+  Cons(c, rest) => Some(MkProgram(lengthNat(rest), VCons(c, fromList(rest))));
+}
+
+// Challenge: "the shortest sequence of instructions possible". The first
+// length that works, so O(L^2) per barcode: with L <= 8, at most 36 spot
+// visits. Length L always works (one instruction per position), so the
+// search ends there; `None` only if this code is wrong.
+effect function fewest(spots : List<Spot>) -{IO}-> Option<Program> {
+  const n = length(spots);
+  let p = 1;
+  while (p <= n) {
+    switch tryLength(spots, p)! {
+      Some(cols) => { return asProgram(cols); }
+      None => { }
+    }
+    p = p + 1;
+  }
+  return None;
+}
+
+// One program per barcode, in order, or `None` if any search failed.
+effect function fewestAll(codes : List<List<Spot>>) -{IO}-> Option<List<Program>> {
+  let progs : List<Program> = Nil;
+  let failed = false;
+  for (code of codes) {
+    switch fewest(code)! {
+      Some(prog) => { progs = Cons(prog, progs); }
+      None => { failed = true; }
+    }
+  }
+  return failed ? None : Some(reverse(progs));
+}
+
+// ---------------------------------------------------------------------------
+// 5. Parsing (plain code, not trusted beyond its types)
+// ---------------------------------------------------------------------------
+
+// Challenge: "red (r), orange (o), yellow (y), green (g), blue (b), and
+// violet (v) ... a question mark (?)". Anything else is refused.
+function spotOf(ch : String) -> Option<Spot> =
+  eq(ch, "r") ? Some(Seen(R)) : eq(ch, "o") ? Some(Seen(O)) : eq(ch, "y") ? Some(Seen(Y)) :
+  eq(ch, "g") ? Some(Seen(G)) : eq(ch, "b") ? Some(Seen(B)) : eq(ch, "v") ? Some(Seen(V)) :
+  eq(ch, "?") ? Some(Smudged) : None
+
+// Helper: a line as spots; `None` at the first other character.
+function spotsAcc(chars : List<String>, acc : List<Spot>) -> Option<List<Spot>> = switch chars {
+  Nil => Some(reverse(acc));
+  Cons(ch, rest) => switch spotOf(ch) {
+    None => None;
+    Some(s) => spotsAcc(rest, Cons(s, acc));
+  };
+}
+
+// Challenge: "Each line of text in the list represents a single barcode".
+// An empty line is refused.
+function barcodeOf(line : String) -> Option<List<Spot>> =
+  isEmptyStr(line) ? None : spotsAcc(stringSplit(line, ""), Nil)
+
+function barcodesAcc(lines : List<String>, acc : List<List<Spot>>) -> Option<List<List<Spot>>> = switch lines {
+  Nil => Some(reverse(acc));
+  Cons(line, rest) => switch barcodeOf(line) {
+    None => None;
+    Some(code) => barcodesAcc(rest, Cons(code, acc));
+  };
+}
+
+// An empty file is an empty list, needing no instructions.
+function parseBarcodes(txt : String) -> Option<List<List<Spot>>> {
+  const body = trim(txt);
+  return isEmptyStr(body) ? Some(Nil) : barcodesAcc(stringSplit(body, "\n"), Nil);
+}
+
+// ---------------------------------------------------------------------------
+// 6. The certified answer
+// ---------------------------------------------------------------------------
+
+// Challenge: "What is the total number of required instructions?" The answer
+// carries the programs for THESE barcodes and the erased proof that each is
+// the fewest; the number printed is `total(progs)`, a specification function.
+data Reprint(codes : List<List<Spot>>) { MkReprint(progs : List<Program>, erased ok : IsTrue(allFewest(codes, progs))) }
+
+function answer(codes : List<List<Spot>>, progs : List<Program>) -> Option<Reprint(codes)> =
+  whenTrue(allFewest(codes, progs), (ok) => Some(MkReprint(codes, progs, ok)), None)
+
+effect function main() -{IO}-> Unit {
+  const path = switch args()! { Cons(p, rest) => p; Nil => "day04/input"; };
+  const txt = switch readText(path)! { Some(t) => t; None => ""; };
+  print(switch parseBarcodes(txt) {
+    Some(codes) => switch fewestAll(codes)! {
+      Some(progs) => switch answer(codes, progs) {
+        Some(r) => showInt(total(r.progs));
+        None => "no certified answer";
+      };
+      None => "no certified answer";
+    };
+    None => "not a list of barcodes of r, o, y, g, b, v and '?'";
+  });
+}
+
+export { Color, R, O, Y, G, B, V, Spot, Seen, Smudged, Program, MkProgram, size, printed, reprints,
+         clashes, isFewest, allFewest, total, fewest, fewestAll, parseBarcodes, Reprint, answer }
