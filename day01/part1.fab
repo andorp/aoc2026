@@ -35,7 +35,7 @@ import { readText } from "fable:fs"
 import { args } from "fable:env"
 import { stringSplit, trim, isEmptyStr } from "fable:string"
 import { parseIntStr, showInt } from "fable:int"
-import { List, Cons, Nil, foldl, reverse } from "fable:list"
+import { List, Cons, Nil, foldl, reverse, length } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat, Z, S } from "fable:nat"
 import { Vec, VNil, VCons, head, tail, toList } from "fable:vec"
@@ -196,30 +196,33 @@ function merge(xs : List<Int>, ys : List<Int>) -> List<Int> = switch xs {
   };
 }
 
-// Helper: a bottom-up merge sort, total. `fable:list`'s `sort` splits the
-// list in halves, which the totality checker can't follow, so a type may not
-// call it. Here every element arrives as a sorted run of length 1; whenever
-// the two newest runs have the same height (2^height elements), they merge,
-// like a carry in binary addition. Recursion is on the rest of the stack, or
-// of the input: structural. O(n log n), as any merge sort.
-data Run { MkRun(height : Int, xs : List<Int>) }
-
-function carryRun(e : Run, stack : List<Run>) -> List<Run> = switch stack {
-  Nil => Cons(e, Nil);
-  Cons(top, rest) => top.height === e.height ? carryRun(MkRun(e.height + 1, merge(top.xs, e.xs)), rest) : Cons(e, stack);
+// Helper: every other element, from the head. With `alternate(tail)` it
+// splits a list into two halves without measuring it.
+function alternate(xs : List<Int>) -> List<Int> = switch xs {
+  Nil => Nil;
+  Cons(h, t) => switch t { Nil => Cons(h, Nil); Cons(h2, t2) => Cons(h, alternate(t2)); };
 }
 
-function runsUp(xs : List<Int>, stack : List<Run>) -> List<Run> = switch xs {
-  Nil => stack;
-  Cons(x, rest) => runsUp(rest, carryRun(MkRun(0, Cons(x, Nil)), stack));
+// Helper: merge sort, total. The halves are shorter, but only through a call
+// (`alternate`), and the totality checker doesn't reason about what a call
+// returns: `fable:list`'s `sort` is refused in types for that reason. So the
+// recursion carries a budget, `fuel`, with a `decreasing (fuel)` clause:
+// one less per level, and the guard `fuel <= 0` bounds it below, which is
+// what the checker needs to accept `fuel - 1` (HANDBOOK §24). The budget
+// never runs out: `sortInts` starts it at the length n, and the depth is
+// about log2(n). O(n log n).
+function msort(fuel : Int, xs : List<Int>) -> List<Int> decreasing (fuel) {
+  if (fuel <= 0) { return xs; }
+  return switch xs {
+    Nil => Nil;
+    Cons(h, t) => switch t {
+      Nil => xs;
+      Cons(h2, t2) => merge(msort(fuel - 1, alternate(xs)), msort(fuel - 1, alternate(t)));
+    };
+  };
 }
 
-function mergeAll(stack : List<Run>, acc : List<Int>) -> List<Int> = switch stack {
-  Nil => acc;
-  Cons(e, rest) => mergeAll(rest, merge(e.xs, acc));
-}
-
-function sortInts(xs : List<Int>) -> List<Int> = mergeAll(runsUp(xs, Nil), Nil)
+function sortInts(xs : List<Int>) -> List<Int> = msort(length(xs), xs)
 
 // Helper: walk the runs of equal neighbours in a sorted list, `cur` being the
 // run in progress and `len` its length so far. Every finished run must pass

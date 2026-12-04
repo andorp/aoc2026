@@ -112,7 +112,7 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
      can cost more than a clever algorithm saves. Day 3 part 2's first spec walked the map for
      each of ~2M lookups and took 1.5 s; a pure balanced search tree (`PosSet`) made it 0.3 s.
      Day 1's first, O(n²) check took 1.5 s at ten times the input; sorting and counting runs made it
-     88 ms (at the price of trusting the sort). Prefer checks that are easier than solving: verify a
+     86 ms (at the price of trusting the sort). Prefer checks that are easier than solving: verify a
      witness (a path, an assignment, a cut) instead of searching for one, check local conditions
      of an optimum (each edge relaxed, each choice the trick's), recount in linear time. When even
      that is too slow, prove the property instead, or certify a smaller statement and say in "What
@@ -249,12 +249,18 @@ Follow `day01/part1.fab`:
   (Day 1 part 2). A function that takes an `Option<BestThree(better, ids)>` must take `better` and
   `ids` too, so they are in scope for its type.
 - A specification needs fast lookup but `Array`/`HashMap`/`HashSet` are `-{IO}->`: build a pure
-  balanced search tree (Day 3 part 2's `PosSet`). Splitting a list in halves by length isn't
-  structural, so a function in a type can't do it; build from a *sorted* list with a stack of
-  perfect trees, merging equal heights like a binary carry (`carry`, `stackUp`, `foldStack`).
+  balanced search tree (Day 3 part 2's `PosSet`), built from a *sorted* list with a stack of
+  perfect trees, merging equal heights like a binary carry (`carry`, `stackUp`, `foldStack`):
+  structural, no measure needed.
+- **`decreasing (m)`** (HANDBOOK §24, after the return type) proves termination the size-change
+  checker can't see. It accepts structural descent and `Int` descent like `n - 1` or `n - 2` under
+  a lower-bound guard (`if (n <= 0) { return …; }`; without the guard it is refused). It refuses
+  halving (`n / 2`, `idiv(n, 2)`) and descent through a call (`length(rest) < length(xs)`). For
+  divide and conquer, measure a budget that drops by one per level: Day 1's
+  `msort(fuel, xs) decreasing (fuel)`, started at `length(xs)`.
 - `fable:list`'s `sort`/`sortBy` can't be reached from a type: `totality error: … it reaches
-  `sortBy`, whose recursion has no argument that gets structurally smaller`. Sort bottom-up instead
-  (Day 1's `sortInts`: runs of length 1, merged like a binary carry, all structural).
+  `sortBy`, whose recursion has no argument that gets structurally smaller`. Use Day 1's
+  `sortInts` (merge sort with a `decreasing (fuel)` budget).
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

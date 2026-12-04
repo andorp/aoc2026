@@ -596,9 +596,11 @@ function member(s : PosSet, p : Pos) -> Bool = switch s {
 whole points, so unlike the algorithm's `r * size + c` there is no key to collide.
 
 Building a balanced tree usually means "take the middle element, recurse on both halves". But
-`sides` appears in a type, so it must be **total** (§24), and the checker accepts only structural
-recursion: a half of a list, found by counting, isn't a sub-term. A structural construction from
-a *sorted* list exists, and it works like counting in binary:
+`sides` appears in a type, so it must be **total** (§24). A half of a list, found by counting,
+isn't a sub-term, so the size-change checker can't see the descent, and a `decreasing` clause
+doesn't accept halving a length either (`n / 2` is refused; Day 1's merge sort works around that
+with a budget that drops by one per level). A structural construction from a *sorted* list
+exists, needs no budget, and works like counting in binary:
 
 ```fable
 data Pending { MkPending(height : Int, set : PosSet, next : Pos) }

@@ -101,8 +101,9 @@ function member(s : PosSet, p : Pos) -> Bool = switch s {
 // by the next position (`next`, higher than all of the tree and lower than
 // everything after it). A new position comes as a tree of height 0; while the
 // tree below it has the same height, the two join under that tree's `next`.
-// The recursion is on the rest of the stack and of the list (structural, so
-// total: a halving split by length would not be).
+// The recursion is on the rest of the stack and of the list: structural, so
+// total, with no `decreasing` clause. (A clause can't measure a halving split:
+// it accepts `n - 1` under a guard, not `n / 2`.)
 data Pending { MkPending(height : Int, set : PosSet, next : Pos) }
 
 function carry(e : Pending, stack : List<Pending>) -> List<Pending> = switch stack {

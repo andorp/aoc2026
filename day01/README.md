@@ -364,10 +364,32 @@ totality error: `isTopThree` may not terminate, so it cannot appear in a type: i
 ```
 
 `sortBy` splits the list into alternate elements and recurses on the halves. They are shorter, but
-the checker only accepts *structural* descent (§24), and a call's result isn't a sub-term. So we
-sort **bottom-up**, the trick Day 3 uses to build its search tree: every element enters as a sorted
-run of length 1, and whenever the two newest runs have the same height (2^height elements) they
-merge, like a carry in binary addition:
+the size-change checker only sees descent into sub-terms, and the result of a call
+(`alternate(xs)`) isn't one. For such cases FableScript has the **`decreasing` clause** (§24): a
+measure, a parameter you name after the return type, that the checker verifies goes down on every
+recursive call. It accepts two kinds of descent: structural, and `Int` arithmetic like `n - 1`
+under a guard that bounds `n` below. It does *not* accept a descent that follows from a fact
+about a call (`length(alternate(xs)) < length(xs)`), and it doesn't accept halving either:
+`n / 2` is refused, even under `if (n <= 0) return …`.
+
+So the measure is a **budget**, `fuel`, one less per level of recursion:
+
+```fable
+function msort(fuel : Int, xs : List<Int>) -> List<Int> decreasing (fuel) {
+  if (fuel <= 0) { return xs; }
+  return switch xs {
+    Nil => Nil;
+    Cons(h, t) => switch t {
+      Nil => xs;
+      Cons(h2, t2) => merge(msort(fuel - 1, alternate(xs)), msort(fuel - 1, alternate(t)));
+    };
+  };
+}
+```
+
+```fable
+function sortInts(xs : List<Int>) -> List<Int> = msort(length(xs), xs)
+```
 
 ```fable
 function merge(xs : List<Int>, ys : List<Int>) -> List<Int> = switch xs {
@@ -379,30 +401,32 @@ function merge(xs : List<Int>, ys : List<Int>) -> List<Int> = switch xs {
 }
 ```
 
-```fable
-function carryRun(e : Run, stack : List<Run>) -> List<Run> = switch stack {
-  Nil => Cons(e, Nil);
-  Cons(top, rest) => top.height === e.height ? carryRun(MkRun(e.height + 1, merge(top.xs, e.xs)), rest) : Cons(e, stack);
-}
-```
+The guard `fuel <= 0` is what makes `fuel - 1` acceptable: without it, the checker refuses the
+clause (variant 11), because an `Int` has no bottom. The guard's branch never runs: the halves
+of a list of length n have lengths ⌈n/2⌉ and ⌊n/2⌋, so the depth is ⌈log₂ n⌉, and `sortInts`
+starts the budget at n. That argument is ours, not the checker's: a budget that is too small
+returns part of the list unsorted (variant 10). `merge` needs no clause: each call takes one
+element off one list, which is structural.
 
-`merge` takes one element off one list per call, `carryRun` recurses on the rest of the stack, and
-`runsUp` (one `carryRun` per element) on the rest of the input: all structural. `mergeAll` merges
-the at most log₂ n leftover runs at the end. It is O(n log n) like any merge sort, and every
-function becomes a loop in the JavaScript (`merge`, whose call sits under `Cons`, through
-tail-modulo-cons), so 200,000 IDs don't overflow the stack.
+Day 3 met the same restriction when building a balanced search tree, and solved it bottom-up
+(pairs of equal-sized trees merged like a binary carry), which is structural and needs no budget.
+The same trick sorts too, and we tried it here: equally fast, but twice as long and harder to read.
+The textbook merge sort with a budget won.
+
+In the JavaScript, `merge` is a loop (its recursive call sits right under `Cons`), and `msort`
+recurses only about log₂ n deep, so 200,000 IDs don't overflow the stack.
 
 | input | lines | before | now |
 |---|---|---|---|
-| ×1 | 2,033 | 58 ms | 44 ms |
-| ×10 | 20,330 | 1,492 ms | 88 ms |
-| ×100 | 203,300 | not run (n² predicts about 2.5 min) | 473 ms |
+| ×1 | 2,033 | 58 ms | 38 ms |
+| ×10 | 20,330 | 1,492 ms | 86 ms |
+| ×100 | 203,300 | not run (n² predicts about 2.5 min) | 553 ms |
 
 **The price.** The literal check trusted only `occurrences`, a five-line walk. The new one also
-trusts `sortInts` and `runsOk`, and they matter. Variants 7 to 9 below break them: each makes a
-tie for third place pass, and the program certifies a wrong answer. Before switching, the old and
-the new check gave the same output on every case, the input and 60 random lists (31 of them
-refused, with ties).
+trusts `sortInts` (with its budget argument) and `runsOk`, and they matter. Variants 7 to 10 below
+break them: each makes a tie for third place pass, and the program certifies a wrong answer. Before
+switching, the old and the new check gave the same output on every case, the input and 60 random
+lists (31 of them refused, with ties).
 
 ## Running it
 
@@ -458,7 +482,7 @@ The messages below are the real ones from fable 0.48.0.
 The first four are caught at compile time by types. The last two are caught at run time by the
 certificate. Between them, a wrong answer can't get through silently.
 
-The next three break the *specification*'s sort-and-runs counting (section 5). We ran each on the
+The next four break the *specification*'s sort-and-runs counting (section 5). We ran each on the
 cases, the input and 60 random lists, and compared with the literal O(n²) check:
 
 7. **Forget the last run.** `Nil => true` instead of `Nil => ok(cur, len)` in `runsOk`. The
@@ -468,10 +492,19 @@ cases, the input and 60 random lists, and compared with the literal O(n²) check
    neighbours become several short runs, so counts come out too low and ties slip through: five
    wrong certified answers.
 9. **A merge that drops elements.** `Nil => Nil` instead of `Nil => xs` in `merge`. Lost copies
-   mean lower counts: nine wrong certified answers, including `cases/tie` (`1 2 3 4`), which
-   prints 24.
+   mean lower counts: six wrong certified answers.
+10. **Too small a budget.** `msort(2, xs)` instead of `msort(length(xs), xs)`. It compiles (the
+    clause only asks that the budget go down), sorts two levels deep and stops: three wrong
+    certified answers. The budget's size is our argument, not the checker's.
 
-All three are bugs in trusted code, so the certificate can't catch them: the specification is
+And one the checker refuses:
+
+11. **Drop the guard** `if (fuel <= 0) { return xs; }`:
+    ```
+    totality error: the `decreasing` measure does not strictly decrease on every recursive call of `msort` — the checker sees no structural (case-tree) descent, and no guard-refined arithmetic descent, in the measured argument(s). An arithmetic descent (`n - 1`) discharges only when a fall-through guard lower-bounds the measure (`if (n <= 0) return ...;`, so the recursive call runs under `n > 0`); …
+    ```
+
+Variants 7 to 10 are bugs in trusted code, so the certificate can't catch them: the specification is
 what it checks *against*. (A merge that *duplicates* equal elements only raises counts, and
 every output stayed the same: harmless here, because higher counts only cause refusals.)
 
@@ -481,10 +514,11 @@ every output stayed the same: harmless here, because higher counts only cause re
   A bug there leads to a refusal, never to a wrong answer. Proving `rank` correct would take order
   lemmas about `Int` comparisons (`a > b` implies …). The checker evaluates `>` only on known
   numbers and has no built-in facts about it on unknowns.
-- **The specification is trusted.** `isTopThree` is our reading of the puzzle, written about the
-  ID list. It counts the podium by walking the list, and every other ID by sorting and reading
-  off runs, so `sortInts` and `runsOk` are trusted too (variants 7 to 9). They were checked
-  against the literal O(n²) count on the cases, the input and 60 random lists.
+- **The specification is trusted.** `isTopThree` is our reading of the puzzle, written about the ID
+  list. It counts the podium by walking the list, and every other ID by sorting and reading off
+  runs, so `sortInts` (and the argument that its budget suffices) and `runsOk` are trusted too
+  (variants 7 to 10). They were checked against the literal O(n²) count on the cases, the input and
+  60 random lists.
 - **Parsing is trusted.** The round trip only proves that each accepted line is the canonical text
   of the number we read, not that the file is what the puzzle meant.
 - **The compiler is trusted.** The checker verifies the FableScript, not the emitted JavaScript;
@@ -661,7 +695,7 @@ $ fable run day01/part2.fab day01/example
 The edge cases in `day01/cases/` refuse here too.
 
 The costs are part 1's (section 5): an O(n) count, an O(u · 3) top-3 buffer, and an O(n log n)
-check (part 1's `everyRun`), run twice, once per order. About 45 ms in node, 97 ms for ten times
+check (part 1's `everyRun`), run twice, once per order. About 42 ms in node, 108 ms for ten times
 the input.
 
 ## Try breaking it

@@ -31,8 +31,6 @@ const KeyInt = { tag: "KeyInt" };
 const Entry = "Entry";
 const MkEntry = (id, count) => ({ tag: "MkEntry", id, count });
 
-const MkRun = (height, xs) => ({ tag: "MkRun", height, xs });
-
 const MkTopThree = (board) => ({ tag: "MkTopThree", board });
 
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
@@ -54,6 +52,18 @@ function idiv(n, d) {
 
 function digit(d) {
   return "0123456789".slice(Number(d), Number(d + 1n));
+}
+
+function lengthAcc($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let acc = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return acc; }
+      default: { let t = $v.tail; $p0 = t; $p1 = acc + 1n; continue; }
+    }
+  }
 }
 
 function reverseOnto($p0, $p1) {
@@ -533,50 +543,49 @@ function merge($p0, $p1) {
   }
 }
 
-function carryRun($p0, $p1) {
+function part1$m$alternate($p0) {
+  let $h = undefined;
+  let $t = undefined;
   while (true) {
-    let e = $p0;
-    let stack = $p1;
-    let $v = stack;
+    let xs = $p0;
+    let $v = xs;
     switch ($v.tag) {
-      case "Nil": { return Cons(e, Nil); }
-      default: { let top = $v.head; let rest = $v.tail; if (top.height === e.height) {
-  $p0 = MkRun(e.height + 1n, merge(top.xs, e.xs));
-  $p1 = rest;
-  continue;
+      case "Nil": { let $b = Nil; if ($t === undefined) {
+  return $b;
 } else {
-  return Cons(e, stack);
+  $t.tail = $b;
+  return $h;
+} }
+      default: { let h = $v.head; let t = $v.tail; let $v1 = t; switch ($v1.tag) {
+  case "Nil": { let $b = Cons(h, Nil); if ($t === undefined) {
+  return $b;
+} else {
+  $t.tail = $b;
+  return $h;
+} }
+  default: { let t2 = $v1.tail; let $n = Cons(h, undefined); if ($t === undefined) {
+  $h = $n;
+} else {
+  $t.tail = $n;
+} $t = $n; $p0 = t2; continue; }
 } }
     }
   }
 }
 
-function runsUp($p0, $p1) {
-  while (true) {
-    let xs = $p0;
-    let stack = $p1;
-    let $v = xs;
-    switch ($v.tag) {
-      case "Nil": { return stack; }
-      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = carryRun(MkRun(0n, Cons(x, Nil)), stack); continue; }
-    }
-  }
+function msort(fuel, xs) {
+  if (fuel <= 0n) {
+    return xs;
+  } else {
 }
-
-function mergeAll($p0, $p1) {
-  while (true) {
-    let stack = $p0;
-    let acc = $p1;
-    let $v = stack;
-    switch ($v.tag) {
-      case "Nil": { return acc; }
-      default: { let e = $v.head; let rest = $v.tail; $p0 = rest; $p1 = merge(e.xs, acc); continue; }
-    }
+  const $s = xs;
+  switch ($s.tag) {
+    case "Nil": { return Nil; }
+    default: { let t = $s.tail; const $s$1 = t; switch ($s$1.tag) {
+  case "Nil": { return xs; }
+  default: return merge(msort(fuel - 1n, part1$m$alternate(xs)), msort(fuel - 1n, part1$m$alternate(t)));
+} }
   }
-}
-
-function sortInts(xs) {
-  return mergeAll(runsUp(xs, Nil), Nil);
 }
 
 function runsOk($p0, $p1, $p2, $p3) {
@@ -610,7 +619,7 @@ function runsOk($p0, $p1, $p2, $p3) {
 }
 
 function everyRun(ids, ok) {
-  const $s = sortInts(ids);
+  const $s = msort(lengthAcc(ids, 0n), ids);
   switch ($s.tag) {
     case "Nil": { return true; }
     default: return runsOk($s.tail, $s.head, 1n, ok);
