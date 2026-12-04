@@ -39,10 +39,14 @@ opens with a "READING THE CHALLENGE" block that maps the puzzle's sentences to t
 |---|---|---|
 | 1 | [Dusty Shed](day01/README.md) | length-indexed vectors (`Vec<A>[n]`), total `head`/`tail`, certifying algorithms (`IsTrue`, `whenTrue`), a specification stated about the input rather than our own intermediate results, a ranking generic over the order |
 | 2 | [Fulminating Farmland](day02/README.md) | proof by computation over a finite type, dependent pairs and erasure, a typed path `Trip[from]`, derived `Eq`/`Finite`, a bag that is well formed by construction, a run-time certificate for a greedy algorithm |
+| 3 | [Foggy Forest](day03/README.md) | a square map by construction (a size field that a later field's type names), a certified count instead of a gate function, squares at any rotation by their sides, a pure balanced search tree for a fast specification |
+| 4 | [Perilous Pier](day04/README.md) | "fewest" as a proposition (a Π type into `Prop`), proofs by case split over `IsTrue`, choosing the representation the proof needs (a `Nat` counter, not `%`), a list of certified results indexed by the input; part 2: a witness per shorter length, and a proof that the printer is periodic, by induction without arithmetic |
 
 ## Running a solution
 
-You need the `fable` compiler (and `node` for the JavaScript builds).
+You need the `fable` compiler (and `node` for the JavaScript builds). The FableScript reference
+(`HITCHHIKER-GUIDE.md`, `HANDBOOK.md`) is not part of this repository: the solutions expect a local
+copy in `fablescript/`, which git ignores.
 
 ```
 fable run day02/part1.fab day02/example     # the puzzle's example
@@ -61,7 +65,6 @@ dayXX/part1.fab, part2.fab  the solutions
 dayXX/README.md             the day's tutorial
 dayXX/js/                   the generated JavaScript: partN.js (plain) and partN.opt.js (--opt)
 dayXX/results.md            every case under fable run and both JavaScript builds, compared
-fablescript/                the FableScript reference: HITCHHIKER-GUIDE.md (quick), HANDBOOK.md (full)
 recipes/solve-day.md        the order of work for solving a day
 scripts/                    build-js.py (builds and compares), run.sh (runs both builds)
 CLAUDE.md                   project rules: file format, style, implementation strategy, pitfalls

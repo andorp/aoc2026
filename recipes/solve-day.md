@@ -152,8 +152,10 @@ non-blank snippet line must appear in the `.fab` file (Day 1 used a short Python
 
 ### 6. Hand over
 
-Add any new FableScript gotchas to `CLAUDE.md`. Then commit the day's work (`dayXX/` and
-`CLAUDE.md`) in one commit. Report the answer, and remind the user that **they** submit it. Push
+Add any new FableScript gotchas to `CLAUDE.md`. Update the project's `README.md`: add or extend
+the day's row in "The days" (the title, linked to `dayXX/README.md`, and the day's ideas), and fix
+anything else the day made out of date. Then commit the day's work (`dayXX/`, `CLAUDE.md` and
+`README.md`) in one commit. Report the answer, and remind the user that **they** submit it. Push
 only when asked.
 
 ---
@@ -197,5 +199,6 @@ grid, a longer run): re-estimate the complexity of both the algorithm and the ch
 
 ### 5. Hand over
 
-Update `CLAUDE.md` with new gotchas, commit the day's work, and report the answer for the user to
+Update `CLAUDE.md` with new gotchas and the day's row in `README.md` with part 2's ideas, commit
+the day's work, and report the answer for the user to
 submit. Push only when asked. `origin` uses the `github-andorp` SSH alias.
