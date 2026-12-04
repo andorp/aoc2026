@@ -46,7 +46,8 @@ Split the program in two:
   - **State the check about the input, not about intermediate results.** Day 1's first certificate
     checked the board against our own count table, so a counting bug was certified. The check
     must mention only the parsed input (Day 1's `ids`); everything computed from it is a hint.
-    A literal, slow specification is fine if it runs in time (Day 1: about 4 million steps).
+    A literal, slow specification is fine if it runs in time, but measure it on a bigger input:
+    Day 1's first check was O(n²), 30 ms on the input and 1.5 s at ten times it.
   - **Finite domains: proof by computation.** If a property ranges over a small `data` type,
     split on every variable with or-patterns and close each case with `trivial` (Day 2's
     `distCorrect`, 36 cases; `noTies`, 216 cases).

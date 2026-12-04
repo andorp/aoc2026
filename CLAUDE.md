@@ -111,7 +111,8 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
    - **The certificate must be cheap too.** It runs at run time, so a brute-force specification
      can cost more than a clever algorithm saves. Day 3 part 2's first spec walked the map for
      each of ~2M lookups and took 1.5 s; a pure balanced search tree (`PosSet`) made it 0.3 s.
-     Day 1's O(n²) `beaten` fits at 2,033 lines but takes 1.5 s at ten times that. Prefer checks that are easier than solving: verify a
+     Day 1's first, O(n²) check took 1.5 s at ten times the input; sorting and counting runs made it
+     88 ms (at the price of trusting the sort). Prefer checks that are easier than solving: verify a
      witness (a path, an assignment, a cut) instead of searching for one, check local conditions
      of an optimum (each edge relaxed, each choice the trick's), recount in linear time. When even
      that is too slow, prove the property instead, or certify a smaller statement and say in "What
@@ -251,6 +252,9 @@ Follow `day01/part1.fab`:
   balanced search tree (Day 3 part 2's `PosSet`). Splitting a list in halves by length isn't
   structural, so a function in a type can't do it; build from a *sorted* list with a stack of
   perfect trees, merging equal heights like a binary carry (`carry`, `stackUp`, `foldStack`).
+- `fable:list`'s `sort`/`sortBy` can't be reached from a type: `totality error: … it reaches
+  `sortBy`, whose recursion has no argument that gets structurally smaller`. Sort bottom-up instead
+  (Day 1's `sortInts`: runs of length 1, merged like a binary carry, all structural).
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

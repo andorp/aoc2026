@@ -30,13 +30,13 @@
 import { readText } from "fable:fs"
 import { args } from "fable:env"
 import { showInt } from "fable:int"
-import { List, Cons, Nil, foldl, all } from "fable:list"
+import { List, Cons, Nil, foldl } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat } from "fable:nat"
 import { Vec, VNil, VCons } from "fable:vec"
 import { IsTrue, whenTrue } from "fable:prop"
 import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, product, showBoard } from "./part1.fab"
+         counted, differentIds, onPodium, everyRun, product, showBoard } from "./part1.fab"
 
 // ---------------------------------------------------------------------------
 // 1. Ranking, generic over the order
@@ -104,23 +104,22 @@ function beatsAll(better : (Int, Int) -> Bool, b : Board(), n : Int) -> Bool =
 //                              true count                            (counted)
 //   - "the THREE IDs":         they are three different IDs          (differentIds)
 //   - "appear LEAST OFTEN":    each of the three is strictly better
-//                              than every other ID in the list       (beaten)
+//                              than every other ID in the list       (everyRun)
 //   - and `better` really is strict at the three podium counts       (strict)
 // `counted` also rules out a made-up entry: its count would have to be 0, and
 // for "least often" a count of 0 would otherwise win.
 // Why `strict`: a tie means another ID has the same count as a podium ID. If
-// `better` said "true" on equal counts (say `<=` by mistake), `beaten` would
+// `better` said "true" on equal counts (say `<=` by mistake), `everyRun` would
 // accept the tie and we would answer with an arbitrary choice. We cannot PROVE
 // `!(n < n)` for an unknown Int (the checker does not reason about `<`), so we
 // check it on the actual counts, which is exactly where it matters.
 // With `better = more` this is exactly part 1's question.
-// Cost: O(n^2), as in part 1 (`beaten` recounts every ID), run once per order.
+// Cost: O(n log n), as in part 1 (one sort, then the runs), once per order.
 function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) -> Bool {
   const strict = !better(first(b).count, first(b).count) && !better(second(b).count, second(b).count)
               && !better(third(b).count, third(b).count);
-  const beaten = all((x : Int) => onPodium(x, b) || beatsAll(better, b, occurrences(ids, x)), ids);
   return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
-      && differentIds(b) && strict && beaten;
+      && differentIds(b) && strict && everyRun(ids, (x : Int, n : Int) => onPodium(x, b) || beatsAll(better, b, n));
 }
 
 // Challenge: "the three IDs which appear least often". As in part 1, the

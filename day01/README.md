@@ -232,9 +232,8 @@ function isTopThree(ids : List<Int>, b : Board()) -> Bool {
   const c2 = second(b).count;
   const c3 = third(b).count;
   const floor = a < c2 ? (a < c3 ? a : c3) : (c2 < c3 ? c2 : c3);
-  const beaten = all((x : Int) => onPodium(x, b) || occurrences(ids, x) < floor, ids);
   return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
-      && differentIds(b) && beaten;
+      && differentIds(b) && everyRun(ids, (x : Int, n : Int) => onPodium(x, b) || n < floor);
 }
 ```
 
@@ -242,10 +241,11 @@ Three IDs from the list with their true counts, three *different* IDs, and every
 list occurs *strictly* less often than all three. "Strictly" also covers the tie case: if third
 place were tied, "the three most common IDs" would not be well defined, and the check fails.
 
-The specification is meant to be *obviously* right first: `beaten` counts again for every ID in
-the list, about 2,033 × 2,033 ≈ 4 million steps on the input. As JavaScript that takes about
-50 ms, which fits; section 5 shows where it would stop fitting. The fast `HashMap` count is still
-what finds the board.
+`everyRun(ids, ok)` says that `ok(id, count)` holds for every distinct ID in the list, with its
+true count. The first version said it the most literal way, `all((x : Int) => onPodium(x, b) ||
+occurrences(ids, x) < floor, ids)`: count again for every ID. That is O(n²); section 5 explains
+why we replaced it, and how `everyRun` counts instead. The fast `HashMap` count is still what
+finds the board.
 
 Now make the answer a value that **carries** that statement. `IsTrue` (from `fable:prop`) turns a
 `Bool` into a proposition:
@@ -317,11 +317,11 @@ second).
   O(u · k) instead of sorting everything, and the standard way to get "the k largest" from a
   stream. The `Vec<Entry>[Three]` type keeps the buffer at exactly three.
 
-**The check.** `isTopThree` must run on every input too. `counted` costs 3 · O(n). `beaten` calls
-`occurrences(ids, x)` for every `x` in the list: O(n²), about 4 million steps, 50 ms in node.
-
-**Scaling it.** We timed the optimized build (best of three) on copies of the input, same top
-three. Node itself takes about 29 ms (the 7-line example), so that is subtracted:
+**The check, first version.** `isTopThree` must run on every input too. `counted` costs 3 · O(n).
+The literal "every other ID occurs less often" called `occurrences(ids, x)` for every `x` in the
+list: O(n²), about 4 million steps, 30 ms of work on the input. That fits. But we timed the
+optimized build (best of three) on copies of the input, same top three, with node's start-up
+(about 29 ms, the 7-line example) subtracted:
 
 | input | lines | time | work (minus 29 ms) | work ratio |
 |---|---|---|---|---|
@@ -333,13 +333,76 @@ three. Node itself takes about 29 ms (the 7-line example), so that is subtracted
 O(n²) predicts 9, 25 and 100. The measured ratios are lower because the O(n) parts (parsing, the
 hash count, `counted`) still weigh at small n, and they climb toward n² as n grows: from ×5 to
 ×10 the work grows 3.8 times, close to the 4 that n² predicts. So the check, not the algorithm,
-would be the first thing to fail on a bigger input.
+was the first thing that would fail on a bigger input.
 
-**The fix, if it is ever needed.** Sort the list once (`fable:list`'s `sort`, a merge sort,
-O(n log n)) and read every ID's count off its run of equal neighbours: then `beaten` is "every
-run of a non-podium ID is shorter than the floor", O(n log n) overall. The price is that the
-specification then trusts the library's sort. At 2,033 lines and 50 ms that trade isn't worth it
-yet, so the check stays the literal one.
+**The check, now: sort, then count runs.** Sorted, a list puts all copies of an ID next to each
+other, so every ID's count is the length of its run. One O(n log n) sort and one O(n) pass give
+all the counts:
+
+```fable
+function everyRun(ids : List<Int>, ok : (Int, Int) -> Bool) -> Bool = switch sortInts(ids) {
+  Nil => true;
+  Cons(x, rest) => runsOk(rest, x, 1, ok);
+}
+```
+
+```fable
+function runsOk(xs : List<Int>, cur : Int, len : Int, ok : (Int, Int) -> Bool) -> Bool = switch xs {
+  Nil => ok(cur, len);
+  Cons(x, rest) => x === cur ? runsOk(rest, cur, len + 1, ok) : ok(cur, len) && runsOk(rest, x, 1, ok);
+}
+```
+
+`runsOk` carries the run in progress (`cur`, `len`), checks it when a different ID starts, and
+checks the last run at `Nil`. Both the `&&` and the `?:` arms end in tail calls, so it is a loop.
+
+**A sort a type can call.** `fable:list` has a merge sort, but the specification can't use it:
+
+```
+totality error: `isTopThree` may not terminate, so it cannot appear in a type: it reaches
+`sortBy`, whose recursion has no argument that gets structurally smaller.
+```
+
+`sortBy` splits the list into alternate elements and recurses on the halves. They are shorter, but
+the checker only accepts *structural* descent (§24), and a call's result isn't a sub-term. So we
+sort **bottom-up**, the trick Day 3 uses to build its search tree: every element enters as a sorted
+run of length 1, and whenever the two newest runs have the same height (2^height elements) they
+merge, like a carry in binary addition:
+
+```fable
+function merge(xs : List<Int>, ys : List<Int>) -> List<Int> = switch xs {
+  Nil => ys;
+  Cons(x, xr) => switch ys {
+    Nil => xs;
+    Cons(y, yr) => x <= y ? Cons(x, merge(xr, ys)) : Cons(y, merge(xs, yr));
+  };
+}
+```
+
+```fable
+function carryRun(e : Run, stack : List<Run>) -> List<Run> = switch stack {
+  Nil => Cons(e, Nil);
+  Cons(top, rest) => top.height === e.height ? carryRun(MkRun(e.height + 1, merge(top.xs, e.xs)), rest) : Cons(e, stack);
+}
+```
+
+`merge` takes one element off one list per call, `carryRun` recurses on the rest of the stack, and
+`runsUp` (one `carryRun` per element) on the rest of the input: all structural. `mergeAll` merges
+the at most log₂ n leftover runs at the end. It is O(n log n) like any merge sort, and every
+function becomes a loop in the JavaScript (`merge`, whose call sits under `Cons`, through
+tail-modulo-cons), so 200,000 IDs don't overflow the stack.
+
+| input | lines | before | now |
+|---|---|---|---|
+| ×1 | 2,033 | 58 ms | 44 ms |
+| ×10 | 20,330 | 1,492 ms | 88 ms |
+| ×100 | 203,300 | not run (n² predicts about 2.5 min) | 473 ms |
+
+**The price.** The literal check trusted only `occurrences`, a five-line walk. The new one also
+trusts `sortInts` and `runsOk`, and they matter. Variants 7 to 9 below break them: each makes a
+tie for third place pass, and the program certifies a wrong answer. Before switching, the old and
+the new check gave the same output on every case, the input and 60 random lists (31 of them
+refused, with ties).
 
 ## Running it
 
@@ -395,14 +458,33 @@ The messages below are the real ones from fable 0.48.0.
 The first four are caught at compile time by types. The last two are caught at run time by the
 certificate. Between them, a wrong answer can't get through silently.
 
+The next three break the *specification*'s sort-and-runs counting (section 5). We ran each on the
+cases, the input and 60 random lists, and compared with the literal O(n²) check:
+
+7. **Forget the last run.** `Nil => true` instead of `Nil => ok(cur, len)` in `runsOk`. The
+   largest ID is never checked. Three random lists with a tie now print a certified product
+   instead of a refusal.
+8. **Skip the sort.** `switch ids` instead of `switch sortInts(ids)`. Copies of an ID that aren't
+   neighbours become several short runs, so counts come out too low and ties slip through: five
+   wrong certified answers.
+9. **A merge that drops elements.** `Nil => Nil` instead of `Nil => xs` in `merge`. Lost copies
+   mean lower counts: nine wrong certified answers, including `cases/tie` (`1 2 3 4`), which
+   prints 24.
+
+All three are bugs in trusted code, so the certificate can't catch them: the specification is
+what it checks *against*. (A merge that *duplicates* equal elements only raises counts, and
+every output stayed the same: harmless here, because higher counts only cause refusals.)
+
 ## What is *not* proven
 
 - **That the algorithm succeeds.** Nothing proves that `countIds` and `rank` always pass the check.
   A bug there leads to a refusal, never to a wrong answer. Proving `rank` correct would take order
   lemmas about `Int` comparisons (`a > b` implies …). The checker evaluates `>` only on known
   numbers and has no built-in facts about it on unknowns.
-- **The specification is trusted.** `isTopThree` is our reading of the puzzle. That's why it is
-  written as literally as possible, about the ID list, and counts by walking the list.
+- **The specification is trusted.** `isTopThree` is our reading of the puzzle, written about the
+  ID list. It counts the podium by walking the list, and every other ID by sorting and reading
+  off runs, so `sortInts` and `runsOk` are trusted too (variants 7 to 9). They were checked
+  against the literal O(n²) count on the cases, the input and 60 random lists.
 - **Parsing is trusted.** The round trip only proves that each accepted line is the canonical text
   of the number we read, not that the file is what the puzzle meant.
 - **The compiler is trusted.** The checker verifies the FableScript, not the emitted JavaScript;
@@ -440,7 +522,7 @@ specification). Part 2 makes the order a **parameter**, so the same code answers
 
 ```fable
 import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, product, showBoard } from "./part1.fab"
+         counted, differentIds, onPodium, everyRun, product, showBoard } from "./part1.fab"
 ```
 
 `first`, `second` and `third` are still the total readers from part 1. They work on any `Board()`,
@@ -521,9 +603,8 @@ function beatsAll(better : (Int, Int) -> Bool, b : Board(), n : Int) -> Bool =
 function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) -> Bool {
   const strict = !better(first(b).count, first(b).count) && !better(second(b).count, second(b).count)
               && !better(third(b).count, third(b).count);
-  const beaten = all((x : Int) => onPodium(x, b) || beatsAll(better, b, occurrences(ids, x)), ids);
   return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
-      && differentIds(b) && strict && beaten;
+      && differentIds(b) && strict && everyRun(ids, (x : Int, n : Int) => onPodium(x, b) || beatsAll(better, b, n));
 }
 ```
 
@@ -551,7 +632,7 @@ certified board.
 ## The `strict` condition, and what we can't prove
 
 The certificate relies on `better` being *strict*: false when the counts are equal. Otherwise a
-tie for third place passes `beaten`. We tested this by changing `fewer` to `<=` *without*
+tie for third place passes the run check. We tested this by changing `fewer` to `<=` *without*
 `strict`. On the input `1 2 3 4 5 5`, where 1, 2, 3 and 4 all occur once, the program printed
 `6`. That is an arbitrary pick among the tied IDs, reported as if it were the answer.
 
@@ -579,8 +660,9 @@ $ fable run day01/part2.fab day01/example
 
 The edge cases in `day01/cases/` refuse here too.
 
-The costs are part 1's (section 5): an O(n) count, an O(u · 3) top-3 buffer, and an O(n²)
-check, now run twice, once per order. About 80 ms in node.
+The costs are part 1's (section 5): an O(n) count, an O(u · 3) top-3 buffer, and an O(n log n)
+check (part 1's `everyRun`), run twice, once per order. About 45 ms in node, 97 ms for ten times
+the input.
 
 ## Try breaking it
 

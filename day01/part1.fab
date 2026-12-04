@@ -35,7 +35,7 @@ import { readText } from "fable:fs"
 import { args } from "fable:env"
 import { stringSplit, trim, isEmptyStr } from "fable:string"
 import { parseIntStr, showInt } from "fable:int"
-import { List, Cons, Nil, foldl, all, reverse } from "fable:list"
+import { List, Cons, Nil, foldl, reverse } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat, Z, S } from "fable:nat"
 import { Vec, VNil, VCons, head, tail, toList } from "fable:vec"
@@ -185,6 +185,61 @@ function differentIds(b : Board()) -> Bool =
   first(b).id !== second(b).id && first(b).id !== third(b).id && second(b).id !== third(b).id
 function onPodium(x : Int, b : Board()) -> Bool = x === first(b).id || x === second(b).id || x === third(b).id
 
+// Helper: merge two sorted lists. Each call takes one element off one of the
+// two lists, so the recursion is structural (the checker sees it descend).
+// A call directly under `Cons` compiles to a loop.
+function merge(xs : List<Int>, ys : List<Int>) -> List<Int> = switch xs {
+  Nil => ys;
+  Cons(x, xr) => switch ys {
+    Nil => xs;
+    Cons(y, yr) => x <= y ? Cons(x, merge(xr, ys)) : Cons(y, merge(xs, yr));
+  };
+}
+
+// Helper: a bottom-up merge sort, total. `fable:list`'s `sort` splits the
+// list in halves, which the totality checker can't follow, so a type may not
+// call it. Here every element arrives as a sorted run of length 1; whenever
+// the two newest runs have the same height (2^height elements), they merge,
+// like a carry in binary addition. Recursion is on the rest of the stack, or
+// of the input: structural. O(n log n), as any merge sort.
+data Run { MkRun(height : Int, xs : List<Int>) }
+
+function carryRun(e : Run, stack : List<Run>) -> List<Run> = switch stack {
+  Nil => Cons(e, Nil);
+  Cons(top, rest) => top.height === e.height ? carryRun(MkRun(e.height + 1, merge(top.xs, e.xs)), rest) : Cons(e, stack);
+}
+
+function runsUp(xs : List<Int>, stack : List<Run>) -> List<Run> = switch xs {
+  Nil => stack;
+  Cons(x, rest) => runsUp(rest, carryRun(MkRun(0, Cons(x, Nil)), stack));
+}
+
+function mergeAll(stack : List<Run>, acc : List<Int>) -> List<Int> = switch stack {
+  Nil => acc;
+  Cons(e, rest) => mergeAll(rest, merge(e.xs, acc));
+}
+
+function sortInts(xs : List<Int>) -> List<Int> = mergeAll(runsUp(xs, Nil), Nil)
+
+// Helper: walk the runs of equal neighbours in a sorted list, `cur` being the
+// run in progress and `len` its length so far. Every finished run must pass
+// `ok(id, count)`, including the last one, at `Nil`.
+function runsOk(xs : List<Int>, cur : Int, len : Int, ok : (Int, Int) -> Bool) -> Bool = switch xs {
+  Nil => ok(cur, len);
+  Cons(x, rest) => x === cur ? runsOk(rest, cur, len + 1, ok) : ok(cur, len) && runsOk(rest, x, 1, ok);
+}
+
+// Challenge: "which appear most often" is about every ID in the list and how
+// often it occurs. Sorted, the list puts all copies of an ID next to each
+// other, so each ID's count is the length of its run: one sort, O(n log n),
+// and one pass, O(n), instead of a recount of the whole list per ID, O(n^2).
+// `ok(id, count)` must hold for every distinct ID. The price: the
+// specification now trusts `sortInts` to keep every element.
+function everyRun(ids : List<Int>, ok : (Int, Int) -> Bool) -> Bool = switch sortInts(ids) {
+  Nil => true;
+  Cons(x, rest) => runsOk(rest, x, 1, ok);
+}
+
 // Challenge: "the three IDs which appear most often", stated precisely, about
 // the ID list `ids` itself (not about our count table). The sentence has three
 // parts, and each becomes one check on the board `b`:
@@ -192,22 +247,21 @@ function onPodium(x : Int, b : Board()) -> Bool = x === first(b).id || x === sec
 //                             count                                (counted)
 //   - "the THREE IDs":        they are three different IDs          (differentIds)
 //   - "appear MOST OFTEN":    every other ID in the list occurs strictly
-//                             less often than each of them          (beaten)
+//                             less often than each of them          (everyRun)
 // "Strictly" matters. The puzzle assumes three IDs clearly stand out. If 3rd
 // and 4th place were tied, "the three most common" would not be well defined,
 // and this check fails rather than letting us pick one arbitrarily.
 //
-// Cost: `beaten` counts again for every ID in the list, O(n^2): about 4 million
-// steps on the real input (2,033 IDs), some 30 ms of work. It grows fast: ten
-// times the input takes 1.5 s (README, section 5).
+// Cost: O(n log n) for the sort, O(n) for each `counted`. The first version
+// recounted the list for every ID, O(n^2): fine at 2,033 IDs, 1.5 s at ten
+// times that (README, section 5).
 function isTopThree(ids : List<Int>, b : Board()) -> Bool {
   const a = first(b).count;
   const c2 = second(b).count;
   const c3 = third(b).count;
   const floor = a < c2 ? (a < c3 ? a : c3) : (c2 < c3 ? c2 : c3);
-  const beaten = all((x : Int) => onPodium(x, b) || occurrences(ids, x) < floor, ids);
   return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b))
-      && differentIds(b) && beaten;
+      && differentIds(b) && everyRun(ids, (x : Int, n : Int) => onPodium(x, b) || n < floor);
 }
 
 // Challenge: "the three IDs which appear most often". The result is not a
@@ -271,4 +325,4 @@ effect function main() -{IO}-> Unit {
 
 // Shared with part 2 (day01/part2.fab).
 export { Entry, MkEntry, Three, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, product, showBoard }
+         occurrences, counted, differentIds, onPodium, everyRun, product, showBoard }

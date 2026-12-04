@@ -31,6 +31,8 @@ const KeyInt = { tag: "KeyInt" };
 const Entry = "Entry";
 const MkEntry = (id, count) => ({ tag: "MkEntry", id, count });
 
+const MkRun = (height, xs) => ({ tag: "MkRun", height, xs });
+
 const MkTopThree = (board) => ({ tag: "MkTopThree", board });
 
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
@@ -75,24 +77,6 @@ function fable$nlist$m$foldl($p0, $p1, $p2) {
     switch ($v.tag) {
       case "Nil": { return z; }
       default: { let h = $v.head; let t = $v.tail; $p0 = f; $p1 = f(z, h); $p2 = t; continue; }
-    }
-  }
-}
-
-function fable$nlist$m$all($p0, $p1) {
-  while (true) {
-    let p = $p0;
-    let xs = $p1;
-    let $v = xs;
-    switch ($v.tag) {
-      case "Nil": { return true; }
-      default: { let h = $v.head; let t = $v.tail; if (p(h)) {
-  $p0 = p;
-  $p1 = t;
-  continue;
-} else {
-  return false;
-} }
     }
   }
 }
@@ -500,13 +484,145 @@ function onPodium(x, b) {
   return x === b.head.id || x === b.tail.head.id || x === b.tail.tail.head.id;
 }
 
+function merge($p0, $p1) {
+  let $h = undefined;
+  let $t = undefined;
+  while (true) {
+    let xs = $p0;
+    let ys = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { let $b = ys; if ($t === undefined) {
+  return $b;
+} else {
+  $t.tail = $b;
+  return $h;
+} }
+      default: { let x = $v.head; let xr = $v.tail; let $v1 = ys; switch ($v1.tag) {
+  case "Nil": { let $b = xs; if ($t === undefined) {
+  return $b;
+} else {
+  $t.tail = $b;
+  return $h;
+} }
+  default: { let y = $v1.head; let yr = $v1.tail; if (x <= y) {
+  let $n = Cons(x, undefined);
+  if ($t === undefined) {
+    $h = $n;
+  } else {
+    $t.tail = $n;
+  }
+  $t = $n;
+  $p0 = xr;
+  $p1 = ys;
+  continue;
+} else {
+  let $n = Cons(y, undefined);
+  if ($t === undefined) {
+    $h = $n;
+  } else {
+    $t.tail = $n;
+  }
+  $t = $n;
+  $p0 = xs;
+  $p1 = yr;
+  continue;
+} }
+} }
+    }
+  }
+}
+
+function carryRun($p0, $p1) {
+  while (true) {
+    let e = $p0;
+    let stack = $p1;
+    let $v = stack;
+    switch ($v.tag) {
+      case "Nil": { return Cons(e, Nil); }
+      default: { let top = $v.head; let rest = $v.tail; if (top.height === e.height) {
+  $p0 = MkRun(e.height + 1n, merge(top.xs, e.xs));
+  $p1 = rest;
+  continue;
+} else {
+  return Cons(e, stack);
+} }
+    }
+  }
+}
+
+function runsUp($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let stack = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return stack; }
+      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = carryRun(MkRun(0n, Cons(x, Nil)), stack); continue; }
+    }
+  }
+}
+
+function mergeAll($p0, $p1) {
+  while (true) {
+    let stack = $p0;
+    let acc = $p1;
+    let $v = stack;
+    switch ($v.tag) {
+      case "Nil": { return acc; }
+      default: { let e = $v.head; let rest = $v.tail; $p0 = rest; $p1 = merge(e.xs, acc); continue; }
+    }
+  }
+}
+
+function sortInts(xs) {
+  return mergeAll(runsUp(xs, Nil), Nil);
+}
+
+function runsOk($p0, $p1, $p2, $p3) {
+  while (true) {
+    let xs = $p0;
+    let cur = $p1;
+    let len = $p2;
+    let ok = $p3;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return ok(cur, len); }
+      default: { let x = $v.head; let rest = $v.tail; if (x === cur) {
+  $p0 = rest;
+  $p1 = cur;
+  $p2 = len + 1n;
+  $p3 = ok;
+  continue;
+} else {
+  if (ok(cur, len)) {
+    $p0 = rest;
+    $p1 = x;
+    $p2 = 1n;
+    $p3 = ok;
+    continue;
+  } else {
+    return false;
+  }
+} }
+    }
+  }
+}
+
+function everyRun(ids, ok) {
+  const $s = sortInts(ids);
+  switch ($s.tag) {
+    case "Nil": { return true; }
+    default: return runsOk($s.tail, $s.head, 1n, ok);
+  }
+}
+
 function isTopThree(ids, b) {
   const a = b.head.count;
   const c2 = b.tail.head.count;
   const c3 = b.tail.tail.head.count;
   const floor = a < c2 ? a < c3 ? a : c3 : c2 < c3 ? c2 : c3;
-  const beaten = fable$nlist$m$all((x) => onPodium(x, b) || occurrencesAcc(ids, x, 0n) < floor, ids);
-  return counted(ids, b.head) && counted(ids, b.tail.head) && counted(ids, b.tail.tail.head) && differentIds(b) && beaten;
+  return counted(ids, b.head) && counted(ids, b.tail.head) && counted(ids, b.tail.tail.head) && differentIds(b) && everyRun(ids, (x, n) => onPodium(x, b) || n < floor);
 }
 
 function part1$m$product(b) {
