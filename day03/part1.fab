@@ -1,0 +1,263 @@
+// Day 3, part 1: count the squares whose four corners are trees.
+//
+//   fable run day03/part1.fab day03/example   # 5
+//   fable run day03/part1.fab day03/input
+//
+// The tutorial is day03/README.md. Each definition below has a "Challenge:"
+// note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day03/part1.md)
+// ===========================================================================
+//
+// Stripped of the story, the task has four parts, and the program follows them:
+//
+//   (a) "The map is a grid where each position either contains a tree (#)
+//        or just ground (.)"      -> two kinds of cell, and a map whose rows
+//                                     all have the same width: the width is
+//                                     a type index shared by every row     (section 1)
+//   (b) "four trees occur exactly at the four corners of a grid-aligned
+//        square"                   -> the SPECIFICATION: two rows `side`
+//                                     apart, and two columns `side` apart,
+//                                     with a tree where they cross        (section 2)
+//   (c) "count the number of times"
+//                                  -> a fast count from the trees' positions,
+//                                     not trusted                         (section 4)
+//   (d) "How many squares does the map contain?"
+//                                  -> the count, released only when it agrees
+//                                     with the specification              (section 5)
+//
+// "Grid-aligned" rules out tilted squares, and "exactly at the four corners"
+// says nothing about the inside or the edges of the square: the full 5 x 5
+// map has 16 + 9 + 4 + 1 = 30 squares, as the puzzle says, and would have
+// more if tilted squares counted.
+//
+// The puzzle takes for granted that the map is a rectangle of '#' and '.'.
+// The program does not: a ragged map, or any other character, gives no answer.
+
+import { readText } from "fable:fs"
+import { args } from "fable:env"
+import { stringSplit, trim, isEmptyStr } from "fable:string"
+import { showInt } from "fable:int"
+import { List, Cons, Nil, zip, count, lengthNat, reverse } from "fable:list"
+import { Option, None, Some } from "fable:option"
+import { Pair } from "fable:pair"
+import { Nat, Z, S, natToInt } from "fable:nat"
+import { Vec, VNil, VCons, zipWith, toList } from "fable:vec"
+import { hashSetNew, hashSetAdd, hashSetHas } from "fable:hashset"
+import { IsTrue, whenTrue } from "fable:prop"
+
+// ---------------------------------------------------------------------------
+// 1. The map
+// ---------------------------------------------------------------------------
+
+// Challenge: "each position either contains a tree (#) or just ground (.)".
+// Two values, so a datatype with two constructors, not a character.
+data Cell { Tree | Ground }
+
+// Challenge: "The map is a grid". A grid has rows of one width, and we say so
+// in the type: every row is a `Vec<Cell>[w]`, for the SAME `w`. A ragged map
+// can't be built, so the specification below never has to wonder what a
+// missing cell means. The number of rows is not fixed by anything, so the
+// rows are a plain `List`.
+//
+// `w` is a field, not a type parameter: we learn it from the input, and the
+// type of `rows` depends on it (a dependent record, HANDBOOK §11).
+data Forest { MkForest(w : Nat, rows : List<Vec<Cell>[w]>) }
+
+// ---------------------------------------------------------------------------
+// 2. The specification: what a square is, and how many there are
+// ---------------------------------------------------------------------------
+
+// Challenge: "four trees occur exactly at the four corners". Two rows that
+// are `side` apart are the top and bottom edges of a square. Pair them up
+// column by column: column c can hold a left or right edge only if both
+// cells in it are trees.
+function bothTrees(top : Cell, bottom : Cell) -> Bool = switch top {
+  Tree => switch bottom { Tree => true; Ground => false; };
+  Ground => false;
+}
+
+// Helper: drop the first `n` elements. `n` is a Nat: no negative drop.
+function skip<A>(n : Nat, xs : List<A>) -> List<A> = switch n {
+  Z => xs;
+  S(m) => switch xs { Nil => Nil; Cons(x, rest) => skip(m, rest); };
+}
+
+// Helper: a pair of columns where both columns have trees in both rows.
+function pairIsTrue(p : Pair<Bool, Bool>) -> Bool = p.fst && p.snd
+
+// Challenge: "the four corners of a grid-aligned square". The top and bottom
+// rows have `gap` rows in between, so the side is `S(gap)`: at least 1, and a
+// caller can't ask for a side of zero (a single tree counted as a square).
+// A square needs two good columns that are also `S(gap)` apart: c and
+// c + S(gap). `zip(cols, skip(S(gap), cols))` lists exactly those pairs, for
+// every c with c + S(gap) inside the map, since `zip` stops at the shorter list.
+//
+// `zipWith` here is `fable:vec`'s: both rows are `Vec<Cell>[w]`, so it can't
+// stop early, and no column is lost to a short row.
+function squaresBetween<w : Nat>(top : Vec<Cell>[w], bottom : Vec<Cell>[w], gap : Nat) -> Int {
+  const cols = toList(zipWith(bothTrees, top, bottom));
+  return count(pairIsTrue, zip(cols, skip(S(gap), cols)));
+}
+
+// Every row below `top` is a possible bottom edge. The first one is right
+// below, with no rows in between: `gap` starts at `Z` (in `squaresFrom`).
+function squaresBelow<w : Nat>(top : Vec<Cell>[w], below : List<Vec<Cell>[w]>, gap : Nat, acc : Int) -> Int =
+  switch below {
+    Nil => acc;
+    Cons(bottom, rest) => squaresBelow(top, rest, S(gap), acc + squaresBetween(top, bottom, gap));
+  }
+
+// Every row is a possible top edge.
+function squaresFrom<w : Nat>(rows : List<Vec<Cell>[w]>, acc : Int) -> Int = switch rows {
+  Nil => acc;
+  Cons(top, below) => squaresFrom(below, squaresBelow(top, below, Z, acc));
+}
+
+// Challenge: "count the number of times that four trees occur exactly at the
+// four corners of a grid-aligned square". Each square has one top row, one
+// bottom row and one left column, so it is counted once. This is the
+// specification: plain, total, and about 1.4 million column checks on the
+// real input. It is not the algorithm (section 4).
+function squares(forest : Forest) -> Int = switch forest {
+  MkForest(w, rows) => squaresFrom(rows, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Parsing (plain code, not trusted beyond its types)
+// ---------------------------------------------------------------------------
+
+// Challenge: "a tree (#) or just ground (.)". Anything else is refused.
+function cellOf(ch : String) -> Option<Cell> =
+  eq(ch, "#") ? Some(Tree) : eq(ch, ".") ? Some(Ground) : None
+
+// Helper: a line, character by character, as cells; `None` at the first
+// character that is neither '#' nor '.'.
+function cellsAcc(chars : List<String>, acc : List<Cell>) -> Option<List<Cell>> = switch chars {
+  Nil => Some(reverse(acc));
+  Cons(ch, rest) => switch cellOf(ch) {
+    None => None;
+    Some(c) => cellsAcc(rest, Cons(c, acc));
+  };
+}
+
+// Helper: a list of exactly `w` elements, as a `Vec[w]`. It recurses on `w`,
+// so the result has the right type without any proof about lengths; a list
+// that is too short or too long gives `None`.
+function toVec<A>(w : Nat, xs : List<A>) -> Option<Vec<A>[w]> = switch w {
+  Z => switch xs { Nil => Some(VNil); Cons(x, rest) => None; };
+  S(k) => switch xs {
+    Nil => None;
+    Cons(x, rest) => switch toVec(k, rest) { None => None; Some(v) => Some(VCons(x, v)); };
+  };
+}
+
+// Challenge: "The map is a grid". Every line must be `w` cells wide.
+function rowsAcc(w : Nat, lines : List<String>, acc : List<Vec<Cell>[w]>) -> Option<List<Vec<Cell>[w]>> =
+  switch lines {
+    Nil => Some(reverse(acc));
+    Cons(line, rest) => switch cellsAcc(stringSplit(line, ""), Nil) {
+      None => None;
+      Some(cells) => switch toVec(w, cells) {
+        None => None;
+        Some(row) => rowsAcc(w, rest, Cons(row, acc));
+      };
+    };
+  }
+
+// The first line fixes the width `w`; `rowsAcc` holds every line to it.
+// An empty file is a map with no rows, and no squares.
+function parseForest(txt : String) -> Option<Forest> {
+  const body = trim(txt);
+  if (isEmptyStr(body)) { return Some(MkForest(Z, Nil)); }
+  const lines = stringSplit(body, "\n");
+  const w = switch lines { Nil => Z; Cons(first, rest) => lengthNat(stringSplit(first, "")); };
+  return switch rowsAcc(w, lines, Nil) { None => None; Some(rows) => Some(MkForest(w, rows)); };
+}
+
+// ---------------------------------------------------------------------------
+// 4. The algorithm: start from pairs of trees (plain code, not trusted)
+// ---------------------------------------------------------------------------
+
+// Helper: the columns of the trees in a row.
+function treeColumns<w : Nat>(row : Vec<Cell>[w]) -> List<Int> {
+  let cols : List<Int> = Nil;
+  let c = 0;
+  for (cell of toList(row)) {
+    switch cell { Tree => { cols = Cons(c, cols); } Ground => { } }
+    c = c + 1;
+  }
+  return reverse(cols);
+}
+
+// Challenge: "count the number of times". A square's top edge is two trees
+// in one row, c1 < c2. That fixes the side, c2 - c1, and so the row of the
+// bottom edge: we only have to look up two cells there, in a HashSet of tree
+// positions. On the real input that is 6,511 pairs of trees and 13,022
+// lookups, against the specification's 1.4 million column checks. It shares no code
+// with the specification: different traversal, `Int` arithmetic, a hash set.
+effect function fastCount(forest : Forest) -{IO}-> Int {
+  const width = natToInt(forest.w);
+  const trees = hashSetNew()!;
+  let byRow : List<List<Int>> = Nil;
+  let r = 0;
+  for (row of forest.rows) {
+    const cols = treeColumns(row);
+    for (c of cols) { hashSetAdd(trees, r * width + c)!; }
+    byRow = Cons(cols, byRow);
+    r = r + 1;
+  }
+  let n = 0;
+  r = 0;
+  for (cols of reverse(byRow)) {
+    let rest = cols;
+    while (true) {
+      switch rest {
+        Nil => break;
+        Cons(c1, more) => {
+          for (c2 of more) {
+            const bottom = r + (c2 - c1);
+            const left = hashSetHas(trees, bottom * width + c1)!;
+            const right = hashSetHas(trees, bottom * width + c2)!;
+            if (left && right) { n = n + 1; }
+          }
+          rest = more;
+        }
+      }
+    }
+    r = r + 1;
+  }
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// 5. The certified answer
+// ---------------------------------------------------------------------------
+
+// Challenge: "How many squares does the map contain?" The answer is not a
+// bare `Int`: it is a count for THIS map, together with the proof that it is
+// the specification's count. The map is a parameter of the type, and the
+// proof an erased field, so at run time an `AlignedCount` is just `{ n }`.
+// A number can only be put in one by whoever holds the proof for that very
+// number: `MkAlignedCount(forest, n + 1, ok)` doesn't type-check.
+data AlignedCount(forest : Forest) { MkAlignedCount(n : Int, erased ok : IsTrue(n === squares(forest))) }
+
+// Count fast, then check against the specification. A bug in `fastCount`
+// gives `None`, never a wrong number.
+function answer(forest : Forest, n : Int) -> Option<AlignedCount(forest)> =
+  whenTrue(n === squares(forest), (ok) => Some(MkAlignedCount(forest, n, ok)), None)
+
+effect function main() -{IO}-> Unit {
+  const path = switch args()! { Cons(p, rest) => p; Nil => "day03/input"; };
+  const txt = switch readText(path)! { Some(t) => t; None => ""; };
+  print(switch parseForest(txt) {
+    Some(forest) => switch answer(forest, fastCount(forest)!) {
+      Some(count) => showInt(count.n);
+      None => "no certified answer";
+    };
+    None => "the map is not a rectangle of '#' and '.'";
+  });
+}
+
+export { Cell, Tree, Ground, Forest, MkForest, AlignedCount, squares, parseForest, fastCount, answer }

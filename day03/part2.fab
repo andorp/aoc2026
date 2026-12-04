@@ -1,0 +1,227 @@
+// Day 3, part 2: count the squares whose four corners are trees, now at any
+// rotation.
+//
+//   fable run day03/part2.fab day03/example   # 6
+//   fable run day03/part2.fab day03/input
+//
+// The tutorial is day03/README.md ("Part 2"). Each definition below has a
+// "Challenge:" note quoting the sentence of the puzzle that makes it necessary.
+//
+// ===========================================================================
+// READING THE CHALLENGE (day03/part2.md)
+// ===========================================================================
+//
+//   (a) "don't actually require that the trees be planted in a grid-aligned
+//        way. The resulting squares might be rotated!"
+//                                  -> a square is no longer two rows and two
+//                                     columns: it is a side, from one tree
+//                                     to another, and the same side turned a
+//                                     quarter turn                         (section 1)
+//   (b) "count squares, but now, you'll need to include squares at any
+//        rotation"                 -> the SPECIFICATION: every ordered pair
+//                                     of trees whose left side closes a
+//                                     square of trees. Each square is found
+//                                     exactly four times, once per side   (section 2)
+//   (c) "how many squares does the map contain?"
+//                                  -> a fast count with one side per square
+//                                     (not trusted), released only when four
+//                                     times it equals the specification's
+//                                     count                                (sections 3, 4)
+//
+// The map, its parser and its guarantee (a rectangle of '#' and '.') are part
+// 1's. Part 1's answer is printed too, as a cross-check: the grid-aligned
+// squares counted here are certified by part 1's specification.
+
+import { readText } from "fable:fs"
+import { args } from "fable:env"
+import { showInt } from "fable:int"
+import { List, Cons, Nil, reverse, length } from "fable:list"
+import { Option, None, Some } from "fable:option"
+import { Nat, natToInt } from "fable:nat"
+import { Vec, VNil, VCons, toList } from "fable:vec"
+import { hashSetNew, hashSetAdd, hashSetHas, HashSet } from "fable:hashset"
+import { IsTrue, whenTrue } from "fable:prop"
+import { Cell, Tree, Ground, Forest, MkForest, AlignedCount, parseForest, answer as alignedAnswer } from "./part1.fab"
+
+// ---------------------------------------------------------------------------
+// 1. Points, and a quarter turn
+// ---------------------------------------------------------------------------
+
+// Challenge: "The resulting squares might be rotated!" A rotated square's
+// corners are still cells of the map, but the corner opposite a tree can lie
+// anywhere, including off the map, above or to the left of it. So a point is a
+// pair of `Int`s: here, unlike part 1's sizes, a negative coordinate is a
+// real value that the specification must be able to talk about (and reject).
+data Pos { MkPos(r : Int, c : Int) } has <Eq>
+
+// Helper: is there a tree at column `c` of this row? Walks the row itself,
+// so a column off either end is simply not a tree.
+function treeInRow<w : Nat>(row : Vec<Cell>[w], c : Int) -> Bool = switch row {
+  VNil => false;
+  VCons(x, rest) => c === 0 ? (switch x { Tree => true; Ground => false; }) : treeInRow(rest, c - 1);
+}
+
+// Helper: walk down `r` rows, then along the row. A row below the map runs
+// off the end of the list: not a tree.
+function treeInRows<w : Nat>(rows : List<Vec<Cell>[w]>, r : Int, c : Int) -> Bool = switch rows {
+  Nil => false;
+  Cons(row, rest) => r === 0 ? treeInRow(row, c) : treeInRows(rest, r - 1, c);
+}
+
+// Challenge: "four trees occur exactly at the four corners". Is there a tree
+// at `p`? A point above or left of the map is not; one below or right of it
+// runs off the end of the rows or the row.
+function isTree(forest : Forest, p : Pos) -> Bool =
+  p.r < 0 || p.c < 0 ? false : (switch forest { MkForest(w, rows) => treeInRows(rows, p.r, p.c); })
+
+// Challenge: "squares at any rotation". A square is one side, from `p` to `q`,
+// and the same side turned a quarter turn. Turning the side vector
+// (dr, dc) = q - p to the left gives (-dc, dr), so the corners next to `q`
+// and `p` on the left of the side are `base + (-dc, dr)` for base = q, p.
+function leftOf(base : Pos, p : Pos, q : Pos) -> Pos = MkPos(base.r - (q.c - p.c), base.c + (q.r - p.r))
+
+// ---------------------------------------------------------------------------
+// 2. The specification: every side of every square
+// ---------------------------------------------------------------------------
+
+// Helper: the positions of all trees, row by row.
+function rowTrees<w : Nat>(row : Vec<Cell>[w], r : Int, c : Int, acc : List<Pos>) -> List<Pos> = switch row {
+  VNil => acc;
+  VCons(x, rest) => rowTrees(rest, r, c + 1, switch x { Tree => Cons(MkPos(r, c), acc); Ground => acc; });
+}
+
+// Helper: every row, numbered from 0.
+function treesAcc<w : Nat>(rows : List<Vec<Cell>[w]>, r : Int, acc : List<Pos>) -> List<Pos> = switch rows {
+  Nil => reverse(acc);
+  Cons(row, rest) => treesAcc(rest, r + 1, rowTrees(row, r, 0, acc));
+}
+
+// Helper: the trees, as points, in reading order.
+function trees(forest : Forest) -> List<Pos> = switch forest { MkForest(w, rows) => treesAcc(rows, 0, Nil); }
+
+// Challenge: "four trees occur exactly at the four corners of a square".
+// The side from tree `p` to tree `q` has a square of trees on its left.
+// `p` and `q` must differ: from p to p, "turning left" stays at p, and every
+// tree would be a square of side 0.
+function squareOnLeft(forest : Forest, p : Pos, q : Pos) -> Bool =
+  !eq(p, q) && isTree(forest, leftOf(q, p, q)) && isTree(forest, leftOf(p, p, q))
+
+// Helper: the sides from `p` to every tree `q` that close a square.
+function sidesFrom(forest : Forest, p : Pos, qs : List<Pos>, acc : Int) -> Int = switch qs {
+  Nil => acc;
+  Cons(q, rest) => sidesFrom(forest, p, rest, squareOnLeft(forest, p, q) ? acc + 1 : acc);
+}
+
+// Helper: the same, for every tree `p`.
+function sidesAcc(forest : Forest, ps : List<Pos>, all : List<Pos>, acc : Int) -> Int = switch ps {
+  Nil => acc;
+  Cons(p, rest) => sidesAcc(forest, rest, all, sidesFrom(forest, p, all, acc));
+}
+
+// Challenge: "count squares ... at any rotation". Every ORDERED pair of trees
+// whose left side closes a square of trees. Walking around a square with the
+// inside on the left visits its four sides, so each square is counted exactly
+// four times: once per side, whatever its rotation. That is why the answer is
+// checked as `4 * n === sides(forest)`, without dividing.
+//
+// No canonical side, no quadrant, no hash: the specification looks at all
+// 1290 x 1290 pairs on the real input. It is slow on purpose, and simple.
+function sides(forest : Forest) -> Int {
+  const ts = trees(forest);
+  return sidesAcc(forest, ts, ts, 0);
+}
+
+// ---------------------------------------------------------------------------
+// 3. The algorithm: one side per square (plain code, not trusted)
+// ---------------------------------------------------------------------------
+
+// Helper: the two counts the algorithm produces: every square, and the
+// grid-aligned ones among them (for the cross-check with part 1).
+data Counts { MkCounts(all : Int, aligned : Int) }
+
+// Helper: is (r, c) a tree? The bounds come first: a key `r * width + c`
+// is only unique for 0 <= c < width.
+effect function treeAt(set : HashSet<Int>, height : Int, width : Int, r : Int, c : Int) -{IO}-> Bool {
+  if (r < 0 || r >= height || c < 0 || c >= width) { return false; }
+  return hashSetHas(set, r * width + c)!;
+}
+
+// Challenge: "count squares". Of a square's four sides, exactly one points
+// right and not up: dc > 0 and dr >= 0 (the side vectors are one vector turned
+// 0, 1, 2 and 3 quarter turns, and exactly one of those lands in that
+// quadrant). Counting only that side counts each square once, so there is no
+// division. The other two corners are found by turning RIGHT, (dr, dc) ->
+// (dc, -dr), and looked up in a hash set. The specification turns left, looks
+// at every pair and walks the map: the two share no code.
+effect function fastCount(forest : Forest) -{IO}-> Counts {
+  const width = natToInt(forest.w);
+  const height = length(forest.rows);
+  const set = hashSetNew()!;
+  let ts : List<Pos> = Nil;
+  let r = 0;
+  for (row of forest.rows) {
+    let c = 0;
+    for (cell of toList(row)) {
+      switch cell {
+        Tree => { hashSetAdd(set, r * width + c)!; ts = Cons(MkPos(r, c), ts); }
+        Ground => { }
+      }
+      c = c + 1;
+    }
+    r = r + 1;
+  }
+  let all = 0;
+  let aligned = 0;
+  for (p of ts) {
+    for (q of ts) {
+      const dr = q.r - p.r;
+      const dc = q.c - p.c;
+      if (dc > 0 && dr >= 0) {
+        const nearQ = treeAt(set, height, width, q.r + dc, q.c - dr)!;
+        const nearP = treeAt(set, height, width, p.r + dc, p.c - dr)!;
+        if (nearQ && nearP) {
+          all = all + 1;
+          if (dr === 0) { aligned = aligned + 1; }
+        }
+      }
+    }
+  }
+  return MkCounts(all, aligned);
+}
+
+// ---------------------------------------------------------------------------
+// 4. The certified answer
+// ---------------------------------------------------------------------------
+
+// Challenge: "how many squares does the map contain?" As in part 1, the
+// answer is a count for THIS map that carries its proof: `n` squares, four
+// sides each, are exactly the sides the specification finds. The proof is
+// erased.
+data SquareCount(forest : Forest) { MkSquareCount(n : Int, erased ok : IsTrue(4 * n === sides(forest))) }
+
+// Count fast, then check four times the count against the specification.
+// A bug in `fastCount` gives `None`, never a wrong number.
+function answer(forest : Forest, n : Int) -> Option<SquareCount(forest)> =
+  whenTrue(4 * n === sides(forest), (ok) => Some(MkSquareCount(forest, n, ok)), None)
+
+// Helpers: a certified count, or the refusal.
+function shown(forest : Forest, o : Option<SquareCount(forest)>) -> String =
+  switch o { Some(count) => showInt(count.n); None => "no certified answer"; }
+
+function shownAligned(forest : Forest, o : Option<AlignedCount(forest)>) -> String =
+  switch o { Some(count) => showInt(count.n); None => "no certified answer"; }
+
+// Both answers come from the same fast count: all squares, certified by this
+// part's specification, and the grid-aligned ones, certified by part 1's.
+function report(forest : Forest, counts : Counts) -> String =
+  strcat(shown(forest, answer(forest, counts.all)),
+    strcat(" (part 1, grid-aligned only: ", strcat(shownAligned(forest, alignedAnswer(forest, counts.aligned)), ")")))
+
+effect function main() -{IO}-> Unit {
+  const path = switch args()! { Cons(p, rest) => p; Nil => "day03/input"; };
+  const txt = switch readText(path)! { Some(t) => t; None => ""; };
+  print(switch parseForest(txt) {
+    Some(forest) => report(forest, fastCount(forest)!);
+    None => "the map is not a rectangle of '#' and '.'";
+  });
+}

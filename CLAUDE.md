@@ -62,7 +62,7 @@ command (`.claude/commands/`, git-ignored) runs it. Summary:
    issues (numbers, links, tracker) in this repository.
 5. Write or extend `dayXX/README.md` as the tutorial (see below).
 6. Report the answer to the user. **The user submits it.** Part 2 appears only after that.
-7. Commit the day's work when the user asks.
+7. Commit the day's work once the part is implemented and verified. Push only when the user asks.
 
 ## Implementation strategy: certified solutions
 
@@ -190,6 +190,28 @@ Follow `day01/part1.fab`:
 - A part can reuse another part's code: `export { … }` in `part1.fab`, then
   `import { … } from "./part1.fab"`.
 - Use typed holes (`?name`) and `fable query goal file.fab@?name` to explore a goal.
+- A size learned at run time goes in an explicit field that a later field's type names:
+  `data Forest { MkForest(w : Nat, rows : List<Vec<Cell>[w]>) }` (Day 3). `.w` and `.rows`
+  project fine, unlike forced implicit fields. `forest.rows : List<Vec<Cell>[forest.w]>`.
+- `fable:vec`'s `fromList` gives `Vec<A>[lengthNat(xs)]`, not `Vec<A>[w]` for a `w` you already
+  have. Write `toVec(w : Nat, xs) -> Option<Vec<A>[w]>` that recurses on `w`: no length proof
+  needed (Day 3).
+- `fable:list`'s `zip` stops at the shorter list (use it for "c and c + k inside the row");
+  `fable:vec`'s `zip`/`zipWith` can't, since both sides share the index.
+- Inside a loop, a statement `switch` arm may fall through, even as an empty block
+  (`Ground => { }`).
+- An **expression** `switch` arm can't be a block: `T => { const x = 1; return x; };` is
+  ``parse error: expected `|` between tags, or `}` to close the variant type`` (the `{` is read
+  as a variant type). Move the block into a helper function, or use a statement `switch`.
+- **Put the proof in the result, not only in a parameter.** A gate function
+  `certified(…, erased ok : IsTrue(spec)) -> Int = n` compiles with the body `n + 1`. Return a
+  `data Count(forest : Forest) { MkCount(n : Int, erased ok : IsTrue(… n … forest …)) }` instead:
+  a value parameter and an erased field, both gone from the JS (`MkCount = (n) => …`), and
+  `count.n` projects. Day 3.
+- A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every
+  looked-up point that can lie off the map (Day 3 part 2's `treeAt`).
+- `import { answer as alignedAnswer } from "./part1.fab"` reuses a function whose name the
+  importing file also defines.
 
 Working input skeleton:
 

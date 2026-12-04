@@ -110,8 +110,9 @@ non-blank snippet line must appear in the `.fab` file (Day 1 used a short Python
 
 ### 6. Hand over
 
-Report the answer, and remind the user that **they** submit it. Commit only when asked. Add any new
-FableScript gotchas to `CLAUDE.md`.
+Add any new FableScript gotchas to `CLAUDE.md`. Then commit the day's work (`dayXX/` and
+`CLAUDE.md`) in one commit. Report the answer, and remind the user that **they** submit it. Push
+only when asked.
 
 ---
 
@@ -152,5 +153,5 @@ Repeat part 1's steps 3–5 for `part2.fab`:
 
 ### 5. Hand over
 
-Report the answer for the user to submit, update `CLAUDE.md` with new gotchas, and commit/push when
-asked. `origin` uses the `github-andorp` SSH alias.
+Update `CLAUDE.md` with new gotchas, commit the day's work, and report the answer for the user to
+submit. Push only when asked. `origin` uses the `github-andorp` SSH alias.
