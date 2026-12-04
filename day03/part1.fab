@@ -13,9 +13,9 @@
 // Stripped of the story, the task has four parts, and the program follows them:
 //
 //   (a) "The map is a grid where each position either contains a tree (#)
-//        or just ground (.)"      -> two kinds of cell, and a map whose rows
-//                                     all have the same width: the width is
-//                                     a type index shared by every row     (section 1)
+//        or just ground (.)"      -> two kinds of cell, and a square map:
+//                                     n rows of n cells, one size index
+//                                     shared by the rows and every row     (section 1)
 //   (b) "four trees occur exactly at the four corners of a grid-aligned
 //        square"                   -> the SPECIFICATION: two rows `side`
 //                                     apart, and two columns `side` apart,
@@ -32,8 +32,10 @@
 // map has 16 + 9 + 4 + 1 = 30 squares, as the puzzle says, and would have
 // more if tilted squares counted.
 //
-// The puzzle takes for granted that the map is a rectangle of '#' and '.'.
-// The program does not: a ragged map, or any other character, gives no answer.
+// The puzzle takes for granted that the map is a grid of '#' and '.', and
+// every map we are given is SQUARE: the examples (5 x 5, 7 x 7) and the input
+// (141 x 141). The program does not take either for granted: a map that is
+// ragged, not square, or has any other character gives no answer.
 
 import { readText } from "fable:fs"
 import { args } from "fable:env"
@@ -55,15 +57,14 @@ import { IsTrue, whenTrue } from "fable:prop"
 // Two values, so a datatype with two constructors, not a character.
 data Cell { Tree | Ground }
 
-// Challenge: "The map is a grid". A grid has rows of one width, and we say so
-// in the type: every row is a `Vec<Cell>[w]`, for the SAME `w`. A ragged map
-// can't be built, so the specification below never has to wonder what a
-// missing cell means. The number of rows is not fixed by anything, so the
-// rows are a plain `List`.
+// Challenge: "The map is a grid", and our maps are always square. We say so
+// in the type: `n` rows, each a `Vec<Cell>[n]`, for the SAME `n`. A ragged or
+// oblong map can't be built, so the specification below never has to wonder
+// what a missing cell means, and the algorithm has one size, not two.
 //
-// `w` is a field, not a type parameter: we learn it from the input, and the
+// `n` is a field, not a type parameter: we learn it from the input, and the
 // type of `rows` depends on it (a dependent record, HANDBOOK §11).
-data Forest { MkForest(w : Nat, rows : List<Vec<Cell>[w]>) }
+data Forest { MkForest(n : Nat, rows : Vec<Vec<Cell>[n]>[n]) }
 
 // ---------------------------------------------------------------------------
 // 2. The specification: what a square is, and how many there are
@@ -121,7 +122,7 @@ function squaresFrom<w : Nat>(rows : List<Vec<Cell>[w]>, acc : Int) -> Int = swi
 // specification: plain, total, and about 1.4 million column checks on the
 // real input. It is not the algorithm (section 4).
 function squares(forest : Forest) -> Int = switch forest {
-  MkForest(w, rows) => squaresFrom(rows, 0);
+  MkForest(n, rows) => squaresFrom(toList(rows), 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -166,14 +167,18 @@ function rowsAcc(w : Nat, lines : List<String>, acc : List<Vec<Cell>[w]>) -> Opt
     };
   }
 
-// The first line fixes the width `w`; `rowsAcc` holds every line to it.
-// An empty file is a map with no rows, and no squares.
+// Challenge: the map is square. The first line fixes the size `n`; `rowsAcc`
+// holds every line to that width, and `toVec` demands exactly `n` lines.
+// An empty file is the 0 x 0 map, with no squares.
 function parseForest(txt : String) -> Option<Forest> {
   const body = trim(txt);
-  if (isEmptyStr(body)) { return Some(MkForest(Z, Nil)); }
+  if (isEmptyStr(body)) { return Some(MkForest(Z, VNil)); }
   const lines = stringSplit(body, "\n");
-  const w = switch lines { Nil => Z; Cons(first, rest) => lengthNat(stringSplit(first, "")); };
-  return switch rowsAcc(w, lines, Nil) { None => None; Some(rows) => Some(MkForest(w, rows)); };
+  const n = switch lines { Nil => Z; Cons(first, rest) => lengthNat(stringSplit(first, "")); };
+  return switch rowsAcc(n, lines, Nil) {
+    None => None;
+    Some(rows) => switch toVec(n, rows) { None => None; Some(square) => Some(MkForest(n, square)); };
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -199,13 +204,13 @@ function treeColumns<w : Nat>(row : Vec<Cell>[w]) -> List<Int> {
 // k_r^2) for k_r trees in row r, against O(R^2 W). It shares no code with the
 // specification: different traversal, `Int` arithmetic, a hash set.
 effect function fastCount(forest : Forest) -{IO}-> Int {
-  const width = natToInt(forest.w);
+  const size = natToInt(forest.n);
   const trees = hashSetNew()!;
   let byRow : List<List<Int>> = Nil;
   let r = 0;
-  for (row of forest.rows) {
+  for (row of toList(forest.rows)) {
     const cols = treeColumns(row);
-    for (c of cols) { hashSetAdd(trees, r * width + c)!; }
+    for (c of cols) { hashSetAdd(trees, r * size + c)!; }
     byRow = Cons(cols, byRow);
     r = r + 1;
   }
@@ -219,8 +224,8 @@ effect function fastCount(forest : Forest) -{IO}-> Int {
         Cons(c1, more) => {
           for (c2 of more) {
             const bottom = r + (c2 - c1);
-            const left = hashSetHas(trees, bottom * width + c1)!;
-            const right = hashSetHas(trees, bottom * width + c2)!;
+            const left = hashSetHas(trees, bottom * size + c1)!;
+            const right = hashSetHas(trees, bottom * size + c2)!;
             if (left && right) { n = n + 1; }
           }
           rest = more;
@@ -257,7 +262,7 @@ effect function main() -{IO}-> Unit {
       Some(count) => showInt(count.n);
       None => "no certified answer";
     };
-    None => "the map is not a rectangle of '#' and '.'";
+    None => "the map is not a square of '#' and '.'";
   });
 }
 

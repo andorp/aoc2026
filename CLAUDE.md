@@ -224,8 +224,11 @@ Follow `day01/part1.fab`:
   `import { … } from "./part1.fab"`.
 - Use typed holes (`?name`) and `fable query goal file.fab@?name` to explore a goal.
 - A size learned at run time goes in an explicit field that a later field's type names:
-  `data Forest { MkForest(w : Nat, rows : List<Vec<Cell>[w]>) }` (Day 3). `.w` and `.rows`
-  project fine, unlike forced implicit fields. `forest.rows : List<Vec<Cell>[forest.w]>`.
+  `data Forest { MkForest(n : Nat, rows : Vec<Vec<Cell>[n]>[n]) }` (Day 3, a square map). `.n`
+  and `.rows` project fine, unlike forced implicit fields:
+  `forest.rows : Vec<Vec<Cell>[forest.n]>[forest.n]`. The same `toVec` checks rows and columns.
+- A local variable or parameter may shadow an imported function (`let all = 0` next to
+  `fable:list`'s `all`): the local name hides the import only in its own scope.
 - `fable:vec`'s `fromList` gives `Vec<A>[lengthNat(xs)]`, not `Vec<A>[w]` for a `w` you already
   have. Write `toVec(w : Nat, xs) -> Option<Vec<A>[w]>` that recurses on `w`: no length proof
   needed (Day 3).

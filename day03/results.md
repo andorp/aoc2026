@@ -7,20 +7,22 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 
 ## part1.fab
 
-`js/part1.js`: 2823 lines, `js/part1.opt.js`: 676 lines.
+`js/part1.js`: 2829 lines, `js/part1.opt.js`: 679 lines.
 
 | case | `fable run` | `node js/part1.js` | `node js/part1.opt.js` |
 |---|---|---|---|
 | `example` | `5` | same | same |
 | `input` | `277` | same | same |
 | `cases/empty` | `0` | same | same |
-| `cases/not-a-map` | `the map is not a rectangle of '#' and '.'` | same | same |
+| `cases/not-a-map` | `the map is not a square of '#' and '.'` | same | same |
+| `cases/not-square-tall` | `the map is not a square of '#' and '.'` | same | same |
+| `cases/not-square-wide` | `the map is not a square of '#' and '.'` | same | same |
 | `cases/one-corners` | `1` | same | same |
 | `cases/one-in-a-thicket` | `1` | same | same |
 | `cases/one-offset` | `1` | same | same |
 | `cases/one-small` | `1` | same | same |
 | `cases/one-tree` | `0` | same | same |
-| `cases/ragged` | `the map is not a rectangle of '#' and '.'` | same | same |
+| `cases/ragged` | `the map is not a square of '#' and '.'` | same | same |
 | `cases/rotated-full-7x7` | `91` | same | same |
 | `cases/rotated-one-diamond` | `0` | same | same |
 | `cases/rotated-one-tilted` | `0` | same | same |
@@ -28,30 +30,30 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 | `cases/rotated-six-lattice` | `5` | same | same |
 | `cases/rotated-six-tilted` | `0` | same | same |
 | `cases/rotated-wraps-around` | `0` | same | same |
-| `cases/tall` | `2` | same | same |
 | `cases/thirty-full` | `30` | same | same |
 | `cases/two-far-apart` | `2` | same | same |
 | `cases/two-nested` | `2` | same | same |
 | `cases/two-overlapping` | `2` | same | same |
 | `cases/two-sharing-a-corner` | `2` | same | same |
-| `cases/wide` | `4` | same | same |
 
 ## part2.fab
 
-`js/part2.js`: 3158 lines, `js/part2.opt.js`: 836 lines.
+`js/part2.js`: 3173 lines, `js/part2.opt.js`: 870 lines.
 
 | case | `fable run` | `node js/part2.js` | `node js/part2.opt.js` |
 |---|---|---|---|
 | `example` | `6 (part 1, grid-aligned only: 5)` | same | same |
 | `input` | `1103 (part 1, grid-aligned only: 277)` | same | same |
 | `cases/empty` | `0 (part 1, grid-aligned only: 0)` | same | same |
-| `cases/not-a-map` | `the map is not a rectangle of '#' and '.'` | same | same |
+| `cases/not-a-map` | `the map is not a square of '#' and '.'` | same | same |
+| `cases/not-square-tall` | `the map is not a square of '#' and '.'` | same | same |
+| `cases/not-square-wide` | `the map is not a square of '#' and '.'` | same | same |
 | `cases/one-corners` | `1 (part 1, grid-aligned only: 1)` | same | same |
 | `cases/one-in-a-thicket` | `5 (part 1, grid-aligned only: 1)` | same | same |
 | `cases/one-offset` | `1 (part 1, grid-aligned only: 1)` | same | same |
 | `cases/one-small` | `1 (part 1, grid-aligned only: 1)` | same | same |
 | `cases/one-tree` | `0 (part 1, grid-aligned only: 0)` | same | same |
-| `cases/ragged` | `the map is not a rectangle of '#' and '.'` | same | same |
+| `cases/ragged` | `the map is not a square of '#' and '.'` | same | same |
 | `cases/rotated-full-7x7` | `196 (part 1, grid-aligned only: 91)` | same | same |
 | `cases/rotated-one-diamond` | `1 (part 1, grid-aligned only: 0)` | same | same |
 | `cases/rotated-one-tilted` | `1 (part 1, grid-aligned only: 0)` | same | same |
@@ -59,12 +61,10 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 | `cases/rotated-six-lattice` | `6 (part 1, grid-aligned only: 5)` | same | same |
 | `cases/rotated-six-tilted` | `6 (part 1, grid-aligned only: 0)` | same | same |
 | `cases/rotated-wraps-around` | `0 (part 1, grid-aligned only: 0)` | same | same |
-| `cases/tall` | `2 (part 1, grid-aligned only: 2)` | same | same |
 | `cases/thirty-full` | `50 (part 1, grid-aligned only: 30)` | same | same |
 | `cases/two-far-apart` | `4 (part 1, grid-aligned only: 2)` | same | same |
 | `cases/two-nested` | `2 (part 1, grid-aligned only: 2)` | same | same |
 | `cases/two-overlapping` | `3 (part 1, grid-aligned only: 2)` | same | same |
 | `cases/two-sharing-a-corner` | `2 (part 1, grid-aligned only: 2)` | same | same |
-| `cases/wide` | `4 (part 1, grid-aligned only: 4)` | same | same |
 
 **All builds agree with `fable run`.**

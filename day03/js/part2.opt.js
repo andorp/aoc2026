@@ -34,7 +34,7 @@ const MkHashSet = (keys) => ({ tag: "MkHashSet", keys });
 const Tree = { tag: "Tree" };
 const Ground = { tag: "Ground" };
 
-const MkForest = (w, rows) => ({ tag: "MkForest", w, rows });
+const MkForest = (n, rows) => ({ tag: "MkForest", n, rows });
 
 const MkAlignedCount = (n) => ({ tag: "MkAlignedCount", n });
 
@@ -156,6 +156,24 @@ function reverseOnto($p0, $p1) {
     switch ($v.tag) {
       case "Nil": { return acc; }
       default: { let h = $v.head; let t = $v.tail; $p0 = t; $p1 = Cons(h, acc); continue; }
+    }
+  }
+}
+
+function fable$nlist$m$all($p0, $p1) {
+  while (true) {
+    let p = $p0;
+    let xs = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return true; }
+      default: { let h = $v.head; let t = $v.tail; if (p(h)) {
+  $p0 = p;
+  $p1 = t;
+  continue;
+} else {
+  return false;
+} }
     }
   }
 }
@@ -456,6 +474,10 @@ function squaresFrom($p0, $p1) {
   }
 }
 
+function squares(forest) {
+  return squaresFrom(toList(forest.rows), 0n);
+}
+
 function cellOf(ch) {
   return String$whas$wEq.eq(ch, "#") ? Some(Tree) : String$whas$wEq.eq(ch, ".") ? Some(Ground) : None;
 }
@@ -514,25 +536,28 @@ function rowsAcc($p0, $p1, $p2) {
 function parseForest(txt) {
   const body = trimEnd(trimStart(txt));
   if (BigInt(body.length) === 0n) {
-    return Some(MkForest(Z, Nil));
+    return Some(MkForest(Z, VNil));
   } else {
 }
   const lines = stringSplit(body, "\n");
-  const w = ((($sw) => {
+  const n = ((($sw) => {
   switch ($sw.tag) {
     case "Nil": { return Z; }
     default: { let first = $sw.head; return lengthNat(stringSplit(first, "")); }
   }
 }))(lines);
-  const $s = rowsAcc(w, lines, Nil);
+  const $s = rowsAcc(n, lines, Nil);
   switch ($s.tag) {
     case "None": { return None; }
-    default: return Some(MkForest(w, $s.value));
+    default: { const $s$1 = toVec(n, $s.value); switch ($s$1.tag) {
+  case "None": { return None; }
+  default: return Some(MkForest(n, $s$1.value));
+} }
   }
 }
 
 function part1$m$answer(forest, n) {
-  return whenTrue(n === squaresFrom(forest.rows, 0n), (ok) => Some(MkAlignedCount(n)), None);
+  return whenTrue(n === squares(forest), (ok) => Some(MkAlignedCount(n)), None);
 }
 
 function Pos$whas$wEq$m$eq($a, $b) {
@@ -576,7 +601,7 @@ function treesAcc($p0, $p1, $p2) {
 }
 
 function trees(forest) {
-  return treesAcc(forest.rows, 0n, Nil);
+  return treesAcc(toList(forest.rows), 0n, Nil);
 }
 
 function before(a, b) {
@@ -690,22 +715,31 @@ function sides(forest) {
   return sidesAcc(posSet(ts), ts, ts, 0n);
 }
 
-function treeAt(set, height, width, r, c) {
-  if (r < 0n || r >= height || c < 0n || c >= width) {
+function findsEveryTree(forest) {
+  const ts = trees(forest);
+  const set = posSet(ts);
+  return fable$nlist$m$all((p) => member(set, p), ts);
+}
+
+function isSquareCount(forest, n) {
+  return findsEveryTree(forest) && 4n * n === sides(forest);
+}
+
+function treeAt(set, size, r, c) {
+  if (r < 0n || r >= size || c < 0n || c >= size) {
     return false;
   } else {
 }
-  return hashSetHas(Int$whas$wHashKey, set, r * width + c);
+  return hashSetHas(Int$whas$wHashKey, set, r * size + c);
 }
 
 function part2$m$fastCount(forest) {
-  const width = natToInt(forest.w);
-  const height = lengthAcc(forest.rows, 0n);
+  const size = natToInt(forest.n);
   const set = hashSetNew(Int$whas$wHashKey);
   let ts = Nil;
   let r = 0n;
   {
-    let $forcur = forest.rows;
+    let $forcur = toList(forest.rows);
     while (true) {
       if ($forcur.tag === "Nil") {
         break;
@@ -728,7 +762,7 @@ function part2$m$fastCount(forest) {
               {
                 const $s = cell;
                 if ($s.tag === "Tree") {
-                  hashSetAdd(Int$whas$wHashKey, set, r * width + c);
+                  hashSetAdd(Int$whas$wHashKey, set, r * size + c);
                   ts = Cons(MkPos(r, c), ts);
                 } else {
                   {
@@ -768,8 +802,8 @@ function part2$m$fastCount(forest) {
               const dr = q.r - p.r;
               const dc = q.c - p.c;
               if (dc > 0n && dr >= 0n) {
-                const nearQ = treeAt(set, height, width, q.r + dc, q.c - dr);
-                const nearP = treeAt(set, height, width, p.r + dc, p.c - dr);
+                const nearQ = treeAt(set, size, q.r + dc, q.c - dr);
+                const nearP = treeAt(set, size, p.r + dc, p.c - dr);
                 if (nearQ && nearP) {
                   all = all + 1n;
                   if (dr === 0n) {
@@ -790,7 +824,7 @@ function part2$m$fastCount(forest) {
 }
 
 function part2$m$answer(forest, n) {
-  return whenTrue(4n * n === sides(forest), (ok) => Some(MkSquareCount(n)), None);
+  return whenTrue(isSquareCount(forest, n), (ok) => Some(MkSquareCount(n)), None);
 }
 
 function shown(forest, o) {
@@ -829,7 +863,7 @@ function part2$m$main() {
   ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
   switch ($sw.tag) {
     case "Some": { let forest = $sw.value; return report(forest, part2$m$fastCount(forest)); }
-    default: return "the map is not a rectangle of '#' and '.'";
+    default: return "the map is not a square of '#' and '.'";
   }
 }))(parseForest(txt)));
 }

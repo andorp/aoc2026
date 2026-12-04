@@ -60,7 +60,7 @@ const Tree = { tag: "Tree" };
 const Ground = { tag: "Ground" };
 
 const Forest = "Forest";
-const MkForest = (w, rows) => ({ tag: "MkForest", w, rows });
+const MkForest = (n, rows) => ({ tag: "MkForest", n, rows });
 
 const AlignedCount = (forest) => "AlignedCount";
 const MkAlignedCount = (n) => ({ tag: "MkAlignedCount", n });
@@ -2580,7 +2580,7 @@ function squares(forest) {
   {
     const $sw = forest;
     let rows = $sw.rows;
-    return squaresFrom(rows, 0n);
+    return squaresFrom(toList(rows), 0n);
   }
 }
 
@@ -2653,21 +2653,27 @@ function rowsAcc($p0, $p1, $p2) {
 function parseForest(txt) {
   const body = trim(txt);
   if (isEmptyStr(body)) {
-    return Some(MkForest(Z, Nil));
+    return Some(MkForest(Z, VNil));
   } else {
 }
   const lines = stringSplit(body, "\n");
-  const w = ((($sw) => {
+  const n = ((($sw) => {
   switch ($sw.tag) {
     case "Nil": { return Z; }
     default: { let first = $sw.head; return lengthNat(stringSplit(first, "")); }
   }
 }))(lines);
   {
-    const $sw = rowsAcc(w, lines, Nil);
+    const $sw = rowsAcc(n, lines, Nil);
     switch ($sw.tag) {
       case "None": { return None; }
-      default: { let rows = $sw.value; return Some(MkForest(w, rows)); }
+      default: { let rows = $sw.value; {
+  const $sw = toVec(n, rows);
+  switch ($sw.tag) {
+    case "None": { return None; }
+    default: { let square = $sw.value; return Some(MkForest(n, square)); }
+  }
+} }
     }
   }
 }
@@ -2702,12 +2708,12 @@ function treeColumns(row) {
 }
 
 function fastCount(forest) {
-  const width = natToInt(forest.w);
+  const size = natToInt(forest.n);
   const trees = hashSetNew(Int$whas$wHashKey);
   let byRow = Nil;
   let r = 0n;
   {
-    let $forcur = forest.rows;
+    let $forcur = toList(forest.rows);
     while (true) {
       if ($forcur.tag === "Nil") {
         break;
@@ -2727,7 +2733,7 @@ function fastCount(forest) {
             const c = $forcur.head;
             $forcur = $forcur.tail;
             {
-              hashSetAdd(Int$whas$wHashKey, trees, r * width + c);
+              hashSetAdd(Int$whas$wHashKey, trees, r * size + c);
             }
           }
         }
@@ -2769,8 +2775,8 @@ function fastCount(forest) {
                     $forcur = $forcur.tail;
                     {
                       const bottom = r + (c2 - c1);
-                      const left = hashSetHas(Int$whas$wHashKey, trees, bottom * width + c1);
-                      const right = hashSetHas(Int$whas$wHashKey, trees, bottom * width + c2);
+                      const left = hashSetHas(Int$whas$wHashKey, trees, bottom * size + c1);
+                      const right = hashSetHas(Int$whas$wHashKey, trees, bottom * size + c2);
                       if (left && right) {
                         n = n + 1n;
                       } else {
@@ -2816,7 +2822,7 @@ function main() {
     default: return "no certified answer";
   }
 } }
-    default: return "the map is not a rectangle of '#' and '.'";
+    default: return "the map is not a square of '#' and '.'";
   }
 }))(parseForest(txt)));
 }

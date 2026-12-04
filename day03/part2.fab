@@ -28,14 +28,14 @@
 //                                     times it equals the specification's
 //                                     count                                (sections 3, 4)
 //
-// The map, its parser and its guarantee (a rectangle of '#' and '.') are part
+// The map, its parser and its guarantee (a square of '#' and '.') are part
 // 1's. Part 1's answer is printed too, as a cross-check: the grid-aligned
 // squares counted here are certified by part 1's specification.
 
 import { readText } from "fable:fs"
 import { args } from "fable:env"
 import { showInt } from "fable:int"
-import { List, Cons, Nil, reverse, length } from "fable:list"
+import { List, Cons, Nil, reverse, all } from "fable:list"
 import { Option, None, Some } from "fable:option"
 import { Nat, natToInt } from "fable:nat"
 import { Vec, VNil, VCons, toList } from "fable:vec"
@@ -77,7 +77,7 @@ function treesAcc<w : Nat>(rows : List<Vec<Cell>[w]>, r : Int, acc : List<Pos>) 
 }
 
 // Helper: the trees, as points, in reading order.
-function trees(forest : Forest) -> List<Pos> = switch forest { MkForest(w, rows) => treesAcc(rows, 0, Nil); }
+function trees(forest : Forest) -> List<Pos> = switch forest { MkForest(n, rows) => treesAcc(toList(rows), 0, Nil); }
 
 // Helper: reading order, row first. `trees` lists the trees in this order.
 function before(a : Pos, b : Pos) -> Bool = a.r < b.r || (a.r === b.r && a.c < b.c)
@@ -164,6 +164,22 @@ function sides(forest : Forest) -> Int {
   return sidesAcc(posSet(ts), ts, ts, 0);
 }
 
+// Not in the challenge: it makes the search tree exact for this map, so it
+// needn't be trusted. `member` can't say yes to a position that isn't a tree:
+// it only says yes when it meets `p` itself, and the set holds exactly the
+// trees. If it also finds every tree, it answers "is there a tree at p?"
+// correctly for every p, whatever went wrong in building it. O(T log T).
+function findsEveryTree(forest : Forest) -> Bool {
+  const ts = trees(forest);
+  const set = posSet(ts);
+  return all((p : Pos) => member(set, p), ts);
+}
+
+// Challenge: "how many squares does the map contain?", stated as a check:
+// `n` squares, four sides each, are exactly the sides the specification
+// finds, with a lookup that is exact for this map.
+function isSquareCount(forest : Forest, n : Int) -> Bool = findsEveryTree(forest) && 4 * n === sides(forest)
+
 // ---------------------------------------------------------------------------
 // 3. The algorithm: one side per square (plain code, not trusted)
 // ---------------------------------------------------------------------------
@@ -172,11 +188,12 @@ function sides(forest : Forest) -> Int {
 // grid-aligned ones among them (for the cross-check with part 1).
 data Counts { MkCounts(all : Int, aligned : Int) }
 
-// Helper: is (r, c) a tree? The bounds come first: a key `r * width + c`
-// is only unique for 0 <= c < width.
-effect function treeAt(set : HashSet<Int>, height : Int, width : Int, r : Int, c : Int) -{IO}-> Bool {
-  if (r < 0 || r >= height || c < 0 || c >= width) { return false; }
-  return hashSetHas(set, r * width + c)!;
+// Helper: is (r, c) a tree? The bounds come first: a key `r * size + c`
+// is only unique for 0 <= c < size. The map is square, so one size bounds
+// both coordinates.
+effect function treeAt(set : HashSet<Int>, size : Int, r : Int, c : Int) -{IO}-> Bool {
+  if (r < 0 || r >= size || c < 0 || c >= size) { return false; }
+  return hashSetHas(set, r * size + c)!;
 }
 
 // Challenge: "count squares". Of a square's four sides, exactly one points
@@ -184,24 +201,24 @@ effect function treeAt(set : HashSet<Int>, height : Int, width : Int, r : Int, c
 // 0, 1, 2 and 3 quarter turns, and exactly one of those lands in that
 // quadrant). Counting only that side counts each square once, so there is no
 // division. The other two corners are found by turning RIGHT, (dr, dc) ->
-// (dc, -dr), and looked up in a hash set under the key r * width + c. The
+// (dc, -dr), and looked up in a hash set under the key r * size + c. The
 // specification turns left, looks at every pair, and searches a tree ordered
 // by (r, c): the two share no code, and not even the key.
 //
 // Cost: T^2 = 1.66 million pairs, a quarter of them pass the quadrant test,
 // each with up to two O(1) lookups. Not clever, but it fits: there are only
-// 1290 trees. (Iterating over side vectors instead would cost O(R^2 W^2).)
+// 1290 trees. (Iterating over side vectors and corners instead would cost
+// O(n^4) for an n x n map.)
 effect function fastCount(forest : Forest) -{IO}-> Counts {
-  const width = natToInt(forest.w);
-  const height = length(forest.rows);
+  const size = natToInt(forest.n);
   const set = hashSetNew()!;
   let ts : List<Pos> = Nil;
   let r = 0;
-  for (row of forest.rows) {
+  for (row of toList(forest.rows)) {
     let c = 0;
     for (cell of toList(row)) {
       switch cell {
-        Tree => { hashSetAdd(set, r * width + c)!; ts = Cons(MkPos(r, c), ts); }
+        Tree => { hashSetAdd(set, r * size + c)!; ts = Cons(MkPos(r, c), ts); }
         Ground => { }
       }
       c = c + 1;
@@ -215,8 +232,8 @@ effect function fastCount(forest : Forest) -{IO}-> Counts {
       const dr = q.r - p.r;
       const dc = q.c - p.c;
       if (dc > 0 && dr >= 0) {
-        const nearQ = treeAt(set, height, width, q.r + dc, q.c - dr)!;
-        const nearP = treeAt(set, height, width, p.r + dc, p.c - dr)!;
+        const nearQ = treeAt(set, size, q.r + dc, q.c - dr)!;
+        const nearP = treeAt(set, size, p.r + dc, p.c - dr)!;
         if (nearQ && nearP) {
           all = all + 1;
           if (dr === 0) { aligned = aligned + 1; }
@@ -232,15 +249,13 @@ effect function fastCount(forest : Forest) -{IO}-> Counts {
 // ---------------------------------------------------------------------------
 
 // Challenge: "how many squares does the map contain?" As in part 1, the
-// answer is a count for THIS map that carries its proof: `n` squares, four
-// sides each, are exactly the sides the specification finds. The proof is
-// erased.
-data SquareCount(forest : Forest) { MkSquareCount(n : Int, erased ok : IsTrue(4 * n === sides(forest))) }
+// answer is a count for THIS map that carries its proof. The proof is erased.
+data SquareCount(forest : Forest) { MkSquareCount(n : Int, erased ok : IsTrue(isSquareCount(forest, n))) }
 
-// Count fast, then check four times the count against the specification.
+// Count fast, then check the count against the specification.
 // A bug in `fastCount` gives `None`, never a wrong number.
 function answer(forest : Forest, n : Int) -> Option<SquareCount(forest)> =
-  whenTrue(4 * n === sides(forest), (ok) => Some(MkSquareCount(forest, n, ok)), None)
+  whenTrue(isSquareCount(forest, n), (ok) => Some(MkSquareCount(forest, n, ok)), None)
 
 // Helpers: a certified count, or the refusal.
 function shown(forest : Forest, o : Option<SquareCount(forest)>) -> String =
@@ -260,6 +275,6 @@ effect function main() -{IO}-> Unit {
   const txt = switch readText(path)! { Some(t) => t; None => ""; };
   print(switch parseForest(txt) {
     Some(forest) => report(forest, fastCount(forest)!);
-    None => "the map is not a rectangle of '#' and '.'";
+    None => "the map is not a square of '#' and '.'";
   });
 }

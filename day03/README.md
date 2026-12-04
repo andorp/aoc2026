@@ -1,4 +1,4 @@
-# Day 3: Foggy Forest. A rectangular map by construction, and a certified count
+# Day 3: Foggy Forest. A square map by construction, and a certified count
 
 **Puzzle.** The map is a grid of trees (`#`) and ground (`.`). Count the grid-aligned squares
 whose four corners are all trees. Nothing else about the square matters: its edges and inside
@@ -15,8 +15,8 @@ may hold anything. The full 5 × 5 map below has 16 + 9 + 4 + 1 = 30 of them, an
 
 **Plan.**
 
-1. Cells become a two-constructor datatype. The map is a list of rows that all have the *same*
-   width, and the type says so.
+1. Cells become a two-constructor datatype. The map is square: `n` rows of `n` cells, and the
+   type says so.
 2. Write down what the count *is* (the specification): two rows `side` apart, two columns `side`
    apart, a tree at each crossing.
 3. Count fast with a different method: from pairs of trees in one row, look up the other two
@@ -25,9 +25,9 @@ may hold anything. The full 5 × 5 map below has 16 + 9 + 4 + 1 = 30 of them, an
 
 Today's ideas:
 
-- **A shared index makes a shape.** `List<Vec<Cell>[w]>` is a list of rows that all have width
-  `w`, so a ragged map can't be represented. The width lives in a dependent record, because we
-  only learn it from the input.
+- **A shared index makes a shape.** `Vec<Vec<Cell>[n]>[n]` is `n` rows that all have width `n`,
+  so a ragged or oblong map can't be represented. The size lives in a dependent record, because
+  we only learn it from the input.
 - **Certifying a count.** Day 1 and Day 2 certified answers that came with a small witness (a
   board, a rearranged program). A count doesn't: to show that *nothing was missed*, you have to
   look everywhere again. We discuss what that costs, and why it is still worth it here.
@@ -63,33 +63,33 @@ five lines (`for r, for c, for k`): it gives the stated counts for all ten maps 
 square is. Only the left five columns are the map. As a whole, the block is not a map at all, and
 the program refuses it: that is `cases/not-a-map`.)
 
-The puzzle also assumes, without saying so, that the map is a rectangle of `#` and `.`. We don't
-assume it: we make the types require it.
+The puzzle also assumes, without saying so, that the map is a grid of `#` and `.`, and every map
+it gives is **square**: the examples are 5 × 5 and 7 × 7, the input 141 × 141. We don't assume
+either: we make the types require both, and the parser refuses anything else.
 
-## 2. A map that can't be ragged
+## 2. A map that can only be square
 
 ```fable
 data Cell { Tree | Ground }
 ```
 
 ```fable
-data Forest { MkForest(w : Nat, rows : List<Vec<Cell>[w]>) }
+data Forest { MkForest(n : Nat, rows : Vec<Vec<Cell>[n]>[n]) }
 ```
 
-`Vec<Cell>[w]` (from `fable:vec`, Day 1) is a row of exactly `w` cells. All rows share the one
-`w`, so **every value of type `Forest` is a rectangle**. Code that builds a ragged map doesn't
-compile (see "Try breaking it"), and code that *reads* a map never has to ask what a missing cell
-means.
+`Vec<Cell>[n]` (from `fable:vec`, Day 1) is a row of exactly `n` cells, and there are exactly `n`
+rows. One index for both, so **every value of type `Forest` is a square**. Code that builds a
+ragged or an oblong map doesn't compile (see "Try breaking it"), and code that *reads* a map
+never has to ask what a missing cell means, or which of two sizes bounds a coordinate.
 
-Why a record field and not a type parameter, `Forest[w]`? We learn `w` from the file, at run
-time, and the rest of the program shouldn't care what it is. `MkForest(w, rows)` packs the
-width together with rows of that width: the type of the second field *depends on the value of
-the first*. That is a dependent record, the `data` form of a Σ type (Hitchhiker §10, §11). The
-number of rows isn't constrained by anything, so it stays a plain `List`.
+Why a record field and not a type parameter, `Forest[n]`? We learn `n` from the file, at run
+time, and the rest of the program shouldn't care what it is. `MkForest(n, rows)` packs the size
+together with rows of that size: the type of the second field *depends on the value of the
+first*. That is a dependent record, the `data` form of a Σ type (Hitchhiker §10, §11).
 
-The width is not `erased`: the fast algorithm (section 5) reads `forest.w` at run time. Note
-the type that projection has: `forest.rows : List<Vec<Cell>[forest.w]>`, still tied to the same
-width.
+The size is not `erased`: the fast algorithm (section 5) reads `forest.n` at run time. Note the
+type that projection has: `forest.rows : Vec<Vec<Cell>[forest.n]>[forest.n]`, still tied to the
+same size. Where a plain list of rows is easier to walk, `toList(forest.rows)` gives one.
 
 ### Parsing into the type: `toVec`
 
@@ -132,8 +132,17 @@ function rowsAcc(w : Nat, lines : List<String>, acc : List<Vec<Cell>[w]>) -> Opt
 This is the "parse, don't validate" idea in its dependent form. A validator answers `true` and
 forgets; `toVec` answers with a value whose *type* remembers what was checked.
 
-`parseForest` takes `w` from the first line (`lengthNat(stringSplit(first, ""))`) and hands it to
-`rowsAcc`. An empty file is a map with no rows: `MkForest(Z, Nil)`, zero squares.
+`parseForest` takes `n` from the first line (`lengthNat(stringSplit(first, ""))`) and hands it to
+`rowsAcc`. Then the same `toVec` turns the list of rows into a `Vec<…>[n]`: exactly `n` lines, or
+`None`. The one function checks both directions of the square. An empty file is the 0 × 0 map,
+`MkForest(Z, VNil)`, with zero squares.
+
+```fable
+  return switch rowsAcc(n, lines, Nil) {
+    None => None;
+    Some(rows) => switch toVec(n, rows) { None => None; Some(square) => Some(MkForest(n, square)); };
+  };
+```
 
 ## 3. The specification: rows apart, columns apart
 
@@ -208,7 +217,7 @@ function squaresFrom<w : Nat>(rows : List<Vec<Cell>[w]>, acc : Int) -> Int = swi
 
 ```fable
 function squares(forest : Forest) -> Int = switch forest {
-  MkForest(w, rows) => squaresFrom(rows, 0);
+  MkForest(n, rows) => squaresFrom(toList(rows), 0);
 }
 ```
 
@@ -247,13 +256,13 @@ A square's top edge is two trees in one row, at columns `c1 < c2`. That fixes th
 
 ```fable
 effect function fastCount(forest : Forest) -{IO}-> Int {
-  const width = natToInt(forest.w);
+  const size = natToInt(forest.n);
   const trees = hashSetNew()!;
   let byRow : List<List<Int>> = Nil;
   let r = 0;
-  for (row of forest.rows) {
+  for (row of toList(forest.rows)) {
     const cols = treeColumns(row);
-    for (c of cols) { hashSetAdd(trees, r * width + c)!; }
+    for (c of cols) { hashSetAdd(trees, r * size + c)!; }
     byRow = Cons(cols, byRow);
     r = r + 1;
   }
@@ -270,8 +279,8 @@ effect function fastCount(forest : Forest) -{IO}-> Int {
         Cons(c1, more) => {
           for (c2 of more) {
             const bottom = r + (c2 - c1);
-            const left = hashSetHas(trees, bottom * width + c1)!;
-            const right = hashSetHas(trees, bottom * width + c2)!;
+            const left = hashSetHas(trees, bottom * size + c1)!;
+            const right = hashSetHas(trees, bottom * size + c2)!;
             if (left && right) { n = n + 1; }
           }
           rest = more;
@@ -361,11 +370,11 @@ both the parameter and the proof are gone:
 const MkAlignedCount = (n) => ({ tag: "MkAlignedCount", n });
 
 function answer(forest, n) {
-  return whenTrue(n === squaresFrom(forest.rows, 0n), (ok) => Some(MkAlignedCount(n)), None);
+  return whenTrue(n === squares(forest), (ok) => Some(MkAlignedCount(n)), None);
 }
 ```
 
-`squaresBelow` and `squaresFrom` became `while (true)` loops, and `forest.w` stays in the
+`squaresBelow` and `squaresFrom` became `while (true)` loops, and `forest.n` stays in the
 record because `fastCount` reads it.
 
 ## Running it
@@ -378,9 +387,8 @@ $ fable run day03/part1.fab day03/input
 ```
 
 All ten maps from the puzzle are in `cases/` (`one-corners` … `thirty-full`) and give the
-puzzle's counts. `wide` (2 × 7) and `tall` (4 × 2) check that nothing assumes a square map.
-`ragged` and `not-a-map` print `the map is not a rectangle of '#' and '.'`. `empty` and `one-tree`
-give 0. `results.md` has every case under `fable run` and both JavaScript builds: they agree.
+puzzle's counts. `ragged`, `not-a-map`, `not-square-wide` (2 × 7) and `not-square-tall` (4 × 2)
+print `the map is not a square of '#' and '.'`. `empty` and `one-tree` give 0. `results.md` has every case under `fable run` and both JavaScript builds: they agree.
 
 ## Try breaking it
 
@@ -397,7 +405,7 @@ see. The certificate turns each of them into a refusal:
    caught only because the algorithm is independent of it. Had both used one shared helper, they
    would agree on the wrong number.
 3. **Forget the left edge.** `if (left && right && c1 > 0)`. `no certified answer`.
-4. **A key that collides.** Replace `* width +` by `* 100 +` in both places. The puzzle's maps
+4. **A key that collides.** Replace `* size +` by `* 100 +` in all three places. The puzzle's maps
    are at most 7 wide, so all of them still give the right count. The 141-wide input doesn't:
    a cell in column 120 gets the same key as column 20 of the next row. The buggy count is **293**
    (computed outside FableScript), and the program prints `no certified answer`. This is the
@@ -405,15 +413,20 @@ see. The certificate turns each of them into a refusal:
 
 Variants 5 and 6 don't compile:
 
-5. **A ragged map.** `MkForest(S(S(Z)), Cons(VCons(Tree, VNil), Nil))`, a row of 1 in a map of
-   width 2:
+5. **A ragged map, and an oblong one.** A 2 × 2 map whose first row has 1 cell:
    ```
    type error: cannot unify Vec<Cell>[Z] with Vec<Cell>[S(Z)]
-   const bad : Forest = MkForest(S(S(Z)), Cons(VCons(Tree, VNil), Nil));
-                                                           ^^^^
+   const bad : Forest = MkForest(S(S(Z)), VCons(VCons(Tree, VNil), VCons(VCons(Tree, VCons(Ground, VNil)), VNil)));
+                                                            ^^^^
    ```
    The checker unfolds `Vec<Cell>[S(S(Z))]` through the one `VCons` and finds that the tail
-   must be `Vec<Cell>[S(Z)]`, not `VNil : Vec<Cell>[Z]`.
+   must be `Vec<Cell>[S(Z)]`, not `VNil : Vec<Cell>[Z]`. Two rows of width 1:
+   ```
+   type error: cannot unify Vec<Vec<Cell>[S(Z)]>[S(Z)] with Vec<Vec<Cell>[S(Z)]>[Z]
+   const bad : Forest = MkForest(S(Z), VCons(VCons(Tree, VNil), VCons(VCons(Tree, VNil), VNil)));
+                                                                ^^^^^
+   ```
+   The second row is one too many: after one row, the rest must be a vector of length `Z`.
 6. **Put another number in the count.** `MkAlignedCount(forest, n + 1, ok)`:
    ```
    type error: cannot unify IsTrue(n===squares(forest)) with IsTrue(n+1===squares(forest))
@@ -433,7 +446,7 @@ Variants 5 and 6 don't compile:
 - **The algorithm is not proven, only checked.** `fastCount` may be wrong on some map; then that
   map gets no answer. The certificate never gives a wrong number, but it doesn't promise an
   answer either.
-- **Parsing is trusted, within its types.** The types guarantee a rectangle of trees and ground.
+- **Parsing is trusted, within its types.** The types guarantee a square of trees and ground.
   They don't guarantee that `#` became `Tree` and not `Ground`. Only the examples check that.
 - **The compiler is trusted.** The checker verifies the FableScript, not the JavaScript produced
   from it. Here, all three ways of running agree on every case.
@@ -452,7 +465,7 @@ fable run day03/part2.fab day03/example   # 6 (part 1, grid-aligned only: 5)
 fable run day03/part2.fab day03/input
 ```
 
-**What carries over, and what breaks.** The map, its parser and its guarantee (a rectangle of `#`
+**What carries over, and what breaks.** The map, its parser and its guarantee (a square of `#`
 and `.`) carry over unchanged: `part2.fab` imports them from `part1.fab`. Part 1's specification
 does not. It was built entirely on grid alignment: "two rows `side` apart, two columns `side`
 apart". A rotated square has its corners in up to four different rows, so there is no pair of rows
@@ -580,7 +593,7 @@ function member(s : PosSet, p : Pos) -> Bool = switch s {
 ```
 
 `before` is reading order, row first: `a.r < b.r || (a.r === b.r && a.c < b.c)`. It compares
-whole points, so unlike the algorithm's `r * width + c` there is no key to collide.
+whole points, so unlike the algorithm's `r * size + c` there is no key to collide.
 
 Building a balanced tree usually means "take the middle element, recurse on both halves". But
 `sides` appears in a type, so it must be **total** (§24), and the checker accepts only structural
@@ -608,11 +621,27 @@ addition. Each recursive call is on `rest` (or, in `stackUp`, on the rest of the
 checker sees the descent. At the end, `foldStack` joins the at most log₂ T leftover trees from
 the top: the depth stays within 2 log₂ T, about 22 here. It is O(T) to build.
 
-What the order buys, and what it doesn't: `member` says "yes" only when it meets `p` itself, and
-the set holds exactly the positions from `trees`. So even a *wrong* order can't invent a tree; it
-can only miss one, when the search turns the wrong way. Variant 10 below orders the set by column
-instead of by row, while `trees` stays in reading order: the specification misses squares and the
-certificate refuses.
+**Making the set exact without proving it.** `member` says "yes" only when it meets `p` itself,
+and the set holds exactly the positions from `trees`. So even a set built in the *wrong* order
+can't invent a tree; it can only miss one, when the search turns the wrong way. That half is
+true by construction. The other half, "it finds every tree", would need a proof about `carry`
+and sorted lists. Instead we **check it, for this map**, in O(T log T):
+
+```fable
+function findsEveryTree(forest : Forest) -> Bool {
+  const ts = trees(forest);
+  const set = posSet(ts);
+  return all((p : Pos) => member(set, p), ts);
+}
+```
+
+If every tree is found and nothing else ever is, then `member(set, p)` is exactly "there is a
+tree at `p`" for every `p` we could ask about. The check goes into the certified condition
+(section 10), so the search tree joins the things that are checked, not trusted. It's the same move
+as Day 1 part 2's `strict`: a fact we can't prove in general, checked on the data where it matters.
+
+(`all` from `fable:list` is used here although `fastCount` has a variable `all`, and `sidesAcc` a
+parameter `all`. That is fine: a local name hides the imported one only in its own scope.)
 
 FableScript detail: `lower` is a reserved builtin name. `Split(lower, at, higher) => …` fails with
 `` type error: `lower` is a reserved builtin name and cannot be redefined ``, hence `below` and
@@ -621,9 +650,9 @@ FableScript detail: `lower` is a reserved builtin name. `Split(lower, at, higher
 ## 9. The algorithm: one canonical side
 
 ```fable
-effect function treeAt(set : HashSet<Int>, height : Int, width : Int, r : Int, c : Int) -{IO}-> Bool {
-  if (r < 0 || r >= height || c < 0 || c >= width) { return false; }
-  return hashSetHas(set, r * width + c)!;
+effect function treeAt(set : HashSet<Int>, size : Int, r : Int, c : Int) -{IO}-> Bool {
+  if (r < 0 || r >= size || c < 0 || c >= size) { return false; }
+  return hashSetHas(set, r * size + c)!;
 }
 ```
 
@@ -637,8 +666,8 @@ square once, and turns *right*, `(dr, dc) -> (dc, -dr)`, to find the other corne
       const dr = q.r - p.r;
       const dc = q.c - p.c;
       if (dc > 0 && dr >= 0) {
-        const nearQ = treeAt(set, height, width, q.r + dc, q.c - dr)!;
-        const nearP = treeAt(set, height, width, p.r + dc, p.c - dr)!;
+        const nearQ = treeAt(set, size, q.r + dc, q.c - dr)!;
+        const nearP = treeAt(set, size, p.r + dc, p.c - dr)!;
         if (nearQ && nearP) {
           all = all + 1;
           if (dr === 0) { aligned = aligned + 1; }
@@ -650,13 +679,14 @@ square once, and turns *right*, `(dr, dc) -> (dc, -dr)`, to find the other corne
 
 It shares no logic with the specification, only the `Pos` type. It uses a canonical side
 instead of all four, turns right instead of left, and looks corners up in a hash set under the key
-`r * width + c` instead of a search tree ordered by `(r, c)`. (Turning
+`r * size + c` instead of a search tree ordered by `(r, c)`. (Turning
 right is a choice, not a necessity: variant 5 shows that turning left works too.)
 
 The bounds check in `treeAt` is not optional this time. In part 1 every looked-up column lay
 between two trees of the same row, so it was always inside the map. Here a turned corner can lie
-off the map, and the key `r * width + c` is unique only for `0 <= c < width`: the point
-`(3, -1)` of a 2-wide map has key `5`, which is the cell `(2, 1)`. See variant 6.
+off the map, and the key `r * size + c` is unique only for `0 <= c < size`: on a 3 × 3 map the
+point `(3, -1)` has key `8`, which is the cell `(2, 2)`. See variant 6. The square map gives one
+size for both bounds; with an oblong map there were two, `height` and `width`, to keep apart.
 
 `fastCount` also counts the grid-aligned squares (`dr === 0`), which gives a free cross-check
 with part 1.
@@ -664,15 +694,20 @@ with part 1.
 ## 10. Two certified answers
 
 ```fable
-data SquareCount(forest : Forest) { MkSquareCount(n : Int, erased ok : IsTrue(4 * n === sides(forest))) }
+function isSquareCount(forest : Forest, n : Int) -> Bool = findsEveryTree(forest) && 4 * n === sides(forest)
+```
+
+```fable
+data SquareCount(forest : Forest) { MkSquareCount(n : Int, erased ok : IsTrue(isSquareCount(forest, n))) }
 ```
 
 ```fable
 function answer(forest : Forest, n : Int) -> Option<SquareCount(forest)> =
-  whenTrue(4 * n === sides(forest), (ok) => Some(MkSquareCount(forest, n, ok)), None)
+  whenTrue(isSquareCount(forest, n), (ok) => Some(MkSquareCount(forest, n, ok)), None)
 ```
 
-This is part 1's pattern (section 6), with this part's specification. The grid-aligned count goes
+This is part 1's pattern (section 6), with this part's specification: four sides per square, and
+a lookup that is exact for this map. The grid-aligned count goes
 to **part 1's** `answer`, imported under another name, so it is certified by part 1's row-pair
 specification:
 
@@ -694,7 +729,7 @@ the proof are gone, as in part 1. The specification's walks (`sidesFrom`, `sides
 `stackUp`, `foldStack`, `member`) are all `while (true)` loops. `carry` is too.
 
 A FableScript detail from writing this: an *expression* `switch` arm can't be a block.
-`MkForest(w, rows) => { const ts = …; return …; }` is refused with
+`MkForest(n, rows) => { const ts = …; return …; }` is refused with
 ``parse error: expected `|` between tags, or `}` to close the variant type``. The parser reads the
 `{` as the start of a variant type, unlike a block lambda, where a statement keyword after `{`
 opens a block. Move the block into a helper function (that is why `sides` is one), or use a
@@ -713,7 +748,8 @@ The answer matches two Python readings: one counting canonical sides, one counti
 pairs and dividing by 4. Part 2's eight maps from the puzzle are in `cases/` (`rotated-…`, plus
 `one-corners` and `one-in-a-thicket`, which are part 1 maps reused). They give the puzzle's counts:
 1, 1, 1, 1, 6, 6, 5 and 196. Part 1's maps give their rotated counts too (`thirty-full`: 50 =
-30 + 20 tilted). `rotated-wraps-around` is a 3 × 2 map with two trees and no square, for variant 6.
+30 + 20 tilted). `rotated-wraps-around` is a 3 × 3 map with four trees and no square, for
+variant 6.
 Every case agrees across `fable run` and both JavaScript builds (`results.md`).
 
 ## Try breaking part 2
@@ -749,14 +785,14 @@ Variant 6 is the instructive one:
 
 6. **Drop the bounds check in `treeAt`.** Every example map from the puzzle still gives the
    right count, including the example. The 7 × 7 map, the input and `rotated-wraps-around` give
-   `no certified answer`. On that 3 × 2 map,
+   `no certified answer`. On that 3 × 3 map,
    ```
-   #.
-   ..
-   .#
+   ##.
+   ...
+   .##
    ```
-   the side from `(0, 0)` to `(2, 1)` turns to `(1, -2)` and `(3, -1)`, whose keys 0 and 5 are
-   the two trees. The unchecked algorithm counts a square with two trees. This is part 1's key
+   the side from `(0, 0)` to `(2, 1)` turns to `(1, -2)` and `(3, -1)`, whose keys 1 and 8 are
+   the trees `(0, 1)` and `(2, 2)`. The unchecked algorithm counts a square that isn't there. This is part 1's key
    collision again, from a different direction: the map is small, the key is "right", and only
    the off-map corner is new.
 
@@ -764,28 +800,37 @@ These don't compile:
 
 7. **Tamper with the count.** `MkSquareCount(forest, n + 1, ok)`:
    ```
-   type error: cannot unify IsTrue(4*n===sides(forest)) with IsTrue(4*(n+1)===sides(forest))
+   type error: cannot unify IsTrue(isSquareCount(forest, n)) with IsTrue(isSquareCount(forest, n+1))
    ```
    With the earlier gate function, `certified(…) -> Int = n + 1` compiled, and the input printed
    a "certified" **1104**. This experiment is what moved the proof into the result's type, in
    both parts (section 6).
-8. **Forget the 4.** `whenTrue(n === sides(forest), …)`:
+8. **Check something else.** `whenTrue(4 * n === sides(forest), …)`, the condition without the
+   exactness check:
    ```
-   type error: cannot unify IsTrue(n===sides(forest)) with IsTrue(4*n===sides(forest))
+   type error: cannot unify IsTrue(4*n===sides(forest)) with IsTrue(isSquareCount(forest, n))
    ```
-9. **Fake it.** `MkSquareCount(forest, n, trivial)`:
+   The proof must be for the condition the type names, not a similar one.
+9. **Fake it.** `MkSquareCount(forest, n, trivial)` (with `trivial` imported):
    ```
-   type error: cannot unify Truth with IsTrue(4*n===sides(forest))
+   type error: cannot unify Truth with IsTrue(isSquareCount(forest, n))
    ```
 
-And one in the specification's search tree:
+And two in the specification's search tree:
 
 10. **Order the set by column.** `before` compares `c` first, while `trees` still lists the
     positions in reading order. It compiles, and the tree is no longer a search tree for its own
     order: `member` turns the wrong way and misses trees. The example, the 7 × 7 map,
-    `rotated-six-tilted` and the input give `no certified answer`; `rotated-wraps-around`, which
-    has no square, still gives a certified 0. A wrong set makes the specification count *fewer*
-    squares, never more.
+    `rotated-six-tilted` and the input give `no certified answer`. On `rotated-wraps-around`,
+    four trees, the misordered tree still happens to find all of them, and the certified 0 is
+    right.
+11. **Drop the exactness check** (`isSquareCount` without `findsEveryTree`). Harmless with a
+    correct set: every case and the input give the same certified answers. Combined with
+    variant 10, the example, the 7 × 7 map and the input are *still* refused, because a broken
+    set only makes the
+    specification count fewer squares than the (correct) algorithm. What `findsEveryTree`
+    buys is not a caught bug here, but one less thing to trust: a broken set and an algorithm
+    that undercounts in the same way can no longer agree.
 
 ## What is *not* proven in part 2
 
@@ -793,10 +838,10 @@ And one in the specification's search tree:
   sides with its inside on the left. The argument is short, and two Python readings, the puzzle's
   maps and part 1's independent count of the grid-aligned squares all agree with it. But it is an
   argument, not a proof the checker has seen.
-- **The search tree is not proven correct.** That `member` finds every position `posSet` was
-  given relies on `trees` being in reading order and on `carry` keeping the order; neither is
-  stated in a type. What *is* sure by construction is the other half: `member` never says yes to
-  a position that isn't a tree. Before switching, the old walking lookup and the tree gave the
+- **The search tree is checked, not proven.** Nothing proves that `posSet` builds a search tree.
+  But `member` can't invent a tree (by construction), and `findsEveryTree` checks that it finds
+  each one, on this map, as part of the certified condition. So the lookup is exact for every
+  map that gets an answer. Before switching, the old walking lookup and the tree also gave the
   same `sides` on every case, the example, the input and 40 random maps.
 - **The algorithm is checked, not proven**, as in part 1: a bug gives a refusal.
 - **What happens after `.n` is trusted.** The type follows the number up to `count.n`. Printing
