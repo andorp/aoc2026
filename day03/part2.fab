@@ -54,26 +54,6 @@ import { Cell, Tree, Ground, Forest, MkForest, AlignedCount, parseForest, answer
 // real value that the specification must be able to talk about (and reject).
 data Pos { MkPos(r : Int, c : Int) } has <Eq>
 
-// Helper: is there a tree at column `c` of this row? Walks the row itself,
-// so a column off either end is simply not a tree.
-function treeInRow<w : Nat>(row : Vec<Cell>[w], c : Int) -> Bool = switch row {
-  VNil => false;
-  VCons(x, rest) => c === 0 ? (switch x { Tree => true; Ground => false; }) : treeInRow(rest, c - 1);
-}
-
-// Helper: walk down `r` rows, then along the row. A row below the map runs
-// off the end of the list: not a tree.
-function treeInRows<w : Nat>(rows : List<Vec<Cell>[w]>, r : Int, c : Int) -> Bool = switch rows {
-  Nil => false;
-  Cons(row, rest) => r === 0 ? treeInRow(row, c) : treeInRows(rest, r - 1, c);
-}
-
-// Challenge: "four trees occur exactly at the four corners". Is there a tree
-// at `p`? A point above or left of the map is not; one below or right of it
-// runs off the end of the rows or the row.
-function isTree(forest : Forest, p : Pos) -> Bool =
-  p.r < 0 || p.c < 0 ? false : (switch forest { MkForest(w, rows) => treeInRows(rows, p.r, p.c); })
-
 // Challenge: "squares at any rotation". A square is one side, from `p` to `q`,
 // and the same side turned a quarter turn. Turning the side vector
 // (dr, dc) = q - p to the left gives (-dc, dr), so the corners next to `q`
@@ -99,23 +79,72 @@ function treesAcc<w : Nat>(rows : List<Vec<Cell>[w]>, r : Int, acc : List<Pos>) 
 // Helper: the trees, as points, in reading order.
 function trees(forest : Forest) -> List<Pos> = switch forest { MkForest(w, rows) => treesAcc(rows, 0, Nil); }
 
+// Helper: reading order, row first. `trees` lists the trees in this order.
+function before(a : Pos, b : Pos) -> Bool = a.r < b.r || (a.r === b.r && a.c < b.c)
+
+// Helper: a set of positions as a balanced search tree, ordered by `before`.
+// The specification asks "is there a tree at p?" about two million times on
+// the real input. Walking the rows and the row to answer it costs up to
+// 141 + 141 steps each time (the first version did that, and took 1.5 s); a
+// search tree answers in about log2(1290) = 11 comparisons. It is pure and
+// total, so the specification may use it in a type. Everything lower than
+// `at` is in `below`, everything higher in `above`.
+data PosSet { Empty | Split(below : PosSet, at : Pos, above : PosSet) }
+
+function member(s : PosSet, p : Pos) -> Bool = switch s {
+  Empty => false;
+  Split(below, at, above) => eq(p, at) ? true : before(p, at) ? member(below, p) : member(above, p);
+}
+
+// Helper: building it from a SORTED list, in one pass, like counting in
+// binary. The stack holds perfect trees of decreasing height, each followed
+// by the next position (`next`, higher than all of the tree and lower than
+// everything after it). A new position comes as a tree of height 0; while the
+// tree below it has the same height, the two join under that tree's `next`.
+// The recursion is on the rest of the stack and of the list (structural, so
+// total: a halving split by length would not be).
+data Pending { MkPending(height : Int, set : PosSet, next : Pos) }
+
+function carry(e : Pending, stack : List<Pending>) -> List<Pending> = switch stack {
+  Nil => Cons(e, Nil);
+  Cons(top, rest) => top.height === e.height
+    ? carry(MkPending(e.height + 1, Split(top.set, top.next, e.set), e.next), rest)
+    : Cons(e, stack);
+}
+
+function stackUp(ps : List<Pos>, stack : List<Pending>) -> List<Pending> = switch ps {
+  Nil => stack;
+  Cons(p, rest) => stackUp(rest, carry(MkPending(0, Empty, p), stack));
+}
+
+// Helper: at the end, join the stack from the top (the highest positions)
+// down. At most log2(n) trees of height at most log2(n): depth <= 2 log2(n).
+function foldStack(stack : List<Pending>, acc : PosSet) -> PosSet = switch stack {
+  Nil => acc;
+  Cons(e, rest) => foldStack(rest, Split(e.set, e.next, acc));
+}
+
+function posSet(sorted : List<Pos>) -> PosSet = foldStack(stackUp(sorted, Nil), Empty)
+
 // Challenge: "four trees occur exactly at the four corners of a square".
-// The side from tree `p` to tree `q` has a square of trees on its left.
-// `p` and `q` must differ: from p to p, "turning left" stays at p, and every
-// tree would be a square of side 0.
-function squareOnLeft(forest : Forest, p : Pos, q : Pos) -> Bool =
-  !eq(p, q) && isTree(forest, leftOf(q, p, q)) && isTree(forest, leftOf(p, p, q))
+// The side from tree `p` to tree `q` has a square of trees on its left: both
+// corners are in the set of trees. A corner off the map is simply not in it,
+// so no bounds check and no key arithmetic is needed. `p` and `q` must
+// differ: from p to p, "turning left" stays at p, and every tree would be a
+// square of side 0.
+function squareOnLeft(trees : PosSet, p : Pos, q : Pos) -> Bool =
+  !eq(p, q) && member(trees, leftOf(q, p, q)) && member(trees, leftOf(p, p, q))
 
 // Helper: the sides from `p` to every tree `q` that close a square.
-function sidesFrom(forest : Forest, p : Pos, qs : List<Pos>, acc : Int) -> Int = switch qs {
+function sidesFrom(set : PosSet, p : Pos, qs : List<Pos>, acc : Int) -> Int = switch qs {
   Nil => acc;
-  Cons(q, rest) => sidesFrom(forest, p, rest, squareOnLeft(forest, p, q) ? acc + 1 : acc);
+  Cons(q, rest) => sidesFrom(set, p, rest, squareOnLeft(set, p, q) ? acc + 1 : acc);
 }
 
 // Helper: the same, for every tree `p`.
-function sidesAcc(forest : Forest, ps : List<Pos>, all : List<Pos>, acc : Int) -> Int = switch ps {
+function sidesAcc(set : PosSet, ps : List<Pos>, all : List<Pos>, acc : Int) -> Int = switch ps {
   Nil => acc;
-  Cons(p, rest) => sidesAcc(forest, rest, all, sidesFrom(forest, p, all, acc));
+  Cons(p, rest) => sidesAcc(set, rest, all, sidesFrom(set, p, all, acc));
 }
 
 // Challenge: "count squares ... at any rotation". Every ORDERED pair of trees
@@ -125,10 +154,14 @@ function sidesAcc(forest : Forest, ps : List<Pos>, all : List<Pos>, acc : Int) -
 // checked as `4 * n === sides(forest)`, without dividing.
 //
 // No canonical side, no quadrant, no hash: the specification looks at all
-// 1290 x 1290 pairs on the real input. It is slow on purpose, and simple.
+// 1290 x 1290 = 1.66 million pairs on the real input: O(T^2 log T) with the
+// search tree, and the whole program runs in about 0.3 s. A count can't be
+// checked more cheaply than by counting again, so the best a checker can do
+// is a simple recount. The set is built from the map itself, here, not handed
+// in by the algorithm.
 function sides(forest : Forest) -> Int {
   const ts = trees(forest);
-  return sidesAcc(forest, ts, ts, 0);
+  return sidesAcc(posSet(ts), ts, ts, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -151,8 +184,13 @@ effect function treeAt(set : HashSet<Int>, height : Int, width : Int, r : Int, c
 // 0, 1, 2 and 3 quarter turns, and exactly one of those lands in that
 // quadrant). Counting only that side counts each square once, so there is no
 // division. The other two corners are found by turning RIGHT, (dr, dc) ->
-// (dc, -dr), and looked up in a hash set. The specification turns left, looks
-// at every pair and walks the map: the two share no code.
+// (dc, -dr), and looked up in a hash set under the key r * width + c. The
+// specification turns left, looks at every pair, and searches a tree ordered
+// by (r, c): the two share no code, and not even the key.
+//
+// Cost: T^2 = 1.66 million pairs, a quarter of them pass the quadrant test,
+// each with up to two O(1) lookups. Not clever, but it fits: there are only
+// 1290 trees. (Iterating over side vectors instead would cost O(R^2 W^2).)
 effect function fastCount(forest : Forest) -{IO}-> Counts {
   const width = natToInt(forest.w);
   const height = length(forest.rows);

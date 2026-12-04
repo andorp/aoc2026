@@ -172,7 +172,8 @@ function distanceAcc<a : Color>(t : Trip[a], acc : Int) -> Int = switch t {
 }
 
 // Challenge: "Starting at a red waypoint, what distance would the program cause
-// the robot to travel?"
+// the robot to travel?" Cost: O(n), one formula per leg. Nothing runs to
+// check it: `distCorrect` was proven once, at compile time, for all 36 pairs.
 function travel(program : List<Color>) -> Int = distanceAcc(plan(R, program), 0)
 
 effect function main() -{IO}-> Unit {

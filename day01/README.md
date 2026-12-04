@@ -242,9 +242,10 @@ Three IDs from the list with their true counts, three *different* IDs, and every
 list occurs *strictly* less often than all three. "Strictly" also covers the tie case: if third
 place were tied, "the three most common IDs" would not be well defined, and the check fails.
 
-The specification is meant to be *obviously* right, not fast: `beaten` counts again for every
-ID in the list, about 2,033 × 2,033 ≈ 4 million steps on the input. As JavaScript that takes
-about 50 ms. The fast `HashMap` count is still what finds the board.
+The specification is meant to be *obviously* right first: `beaten` counts again for every ID in
+the list, about 2,033 × 2,033 ≈ 4 million steps on the input. As JavaScript that takes about
+50 ms, which fits; section 5 shows where it would stop fitting. The fast `HashMap` count is still
+what finds the board.
 
 Now make the answer a value that **carries** that statement. `IsTrue` (from `fable:prop`) turns a
 `Bool` into a proposition:
@@ -300,6 +301,35 @@ not for correctness: the count table `es` is only a *hint* for finding the board
 readable checker (`isTopThree`) is what the answer depends on, its type mentions only the input
 `ids`, and the type system makes sure no code path can skip it. With the check moved to the ID
 list, the counting bug above prints `no certified answer`.
+
+## 5. What it costs
+
+Advent of Code inputs grow quickly, so each part gets a cost estimate, in the way a competitive
+programmer would do it before writing a line: input size, operations, budget (well under a
+second).
+
+**The algorithm.** n = 2,033 IDs, u distinct ones.
+
+- *Naive:* for each distinct ID, scan the list to count it: O(n · u), here up to 4 million steps.
+  Then sort the u entries: O(u log u).
+- *Ours:* a `HashMap` counts in one pass, O(n) expected. Then `rank` keeps a **top-k buffer**: a
+  board of k = 3 entries, sorted, into which each entry is inserted in at most 3 steps. That is
+  O(u · k) instead of sorting everything, and the standard way to get "the k largest" from a
+  stream. The `Vec<Entry>[Three]` type keeps the buffer at exactly three.
+
+**The check.** `isTopThree` must run on every input too. `counted` costs 3 · O(n). `beaten` calls
+`occurrences(ids, x)` for every `x` in the list: O(n²), about 4 million steps, 50 ms in node.
+
+**Scaling it.** We timed `scripts/run.sh`'s optimized build on a list of ten copies of the input
+(20,330 lines, same top three): **1.5 s**, about 27 times longer for 10 times the input, as
+O(n²) predicts (plus garbage collection). So the check, not the algorithm, would be the first
+thing to fail on a bigger input.
+
+**The fix, if it is ever needed.** Sort the list once (`fable:list`'s `sort`, a merge sort,
+O(n log n)) and read every ID's count off its run of equal neighbours: then `beaten` is "every
+run of a non-podium ID is shorter than the floor", O(n log n) overall. The price is that the
+specification then trusts the library's sort. At 2,033 lines and 50 ms that trade isn't worth it
+yet, so the check stays the literal one.
 
 ## Running it
 
@@ -538,6 +568,9 @@ $ fable run day01/part2.fab day01/example
 ```
 
 The edge cases in `day01/cases/` refuse here too.
+
+The costs are part 1's (section 5): an O(n) count, an O(u · 3) top-3 buffer, and an O(n²)
+check, now run twice, once per order. About 80 ms in node.
 
 ## Try breaking it
 

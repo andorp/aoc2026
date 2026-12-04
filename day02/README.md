@@ -282,6 +282,12 @@ $ fable run day02/part1.fab day02/example
 The other examples from the puzzle (`roygbv` → 11, `vbgyor` → 30, `vvvvvv` → 35) all match, and
 `roxg` prints `the program contains a character that is not a color`.
 
+**What it costs.** n = 1,018 instructions. The naive reading walks the waypoints one at a time,
+up to six per leg: O(6n), already fine. The formula makes each leg O(1), so `travel` is O(n).
+The check costs *nothing* at run time: `distCorrect` proves the formula for all 36 pairs once, at
+compile time (section 3). That is the cheapest certificate there is, and it's available because
+the domain is finite. About 30 ms in node, most of it startup.
+
 ## Try breaking it
 
 All six of these are rejected at compile time. The messages are the real ones from fable 0.48.0.
@@ -538,6 +544,14 @@ The other examples (`vrvbvg` → 33, `groovyyoyo` → 55, `roygbvroygbvroygbv` �
 `day02/cases/` and all match. [`results.md`](results.md) has every case under `fable run` and both
 JavaScript builds. Part 2 imports part 1's `parseProgram`, so it inherits section 7's optimizer
 bug: `cases/not-a-color` crashes the optimized build there too.
+
+**What it costs.** A naive rearrangement would, at every step, search the rest of the program for
+the furthest remaining color: O(n²), a million steps here and 10¹⁰ for a 100,000-letter program.
+The **counting** trick removes the search: there are only six colors, so a bag of six counts holds
+everything we need, and each step tries at most six colors (`firstInBag`): O(6n). The check,
+`followsTrick`, does the same amount of work, six comparisons per instruction, so the certificate
+costs as much as the algorithm and no more. On 100 copies of the input (101,800 instructions) the
+optimized build takes 0.22 s; both builds handle 200,000 letters, since every loop is a tail call.
 
 ## Try breaking part 2
 

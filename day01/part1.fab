@@ -98,7 +98,9 @@ function grow<k : Nat>(e : Entry, v : Vec<Entry>[k]) -> Vec<Entry>[S(k)] = switc
 // real entries, grown from the empty vector, so its length goes
 // Z -> S(Z) -> S(S(Z)) -> S(S(S(Z))): exactly a Board. Every other entry is
 // then inserted. With fewer than three different IDs there is no top three,
-// and `rank` says so: `None`. (No placeholder entries: a made-up entry is a
+// and `rank` says so: `None`. Cost: O(u) for u distinct IDs, since each insert
+// walks a board of three. Top-k with a k-sized buffer, instead of sorting all
+// u entries in O(u log u). (No placeholder entries: a made-up entry is a
 // wrong state, and we'd rather not be able to write one.)
 function rank(es : List<Entry>) -> Option<Board()> = switch es {
   Nil => None;
@@ -136,7 +138,8 @@ function parseIds(txt : String) -> Option<List<Int>> = parseLines(stringSplit(tx
 
 // Challenge: "the three most common IDs". We count how often each distinct ID
 // occurs. In the example, 57 appears 6 times, 43 5 times and 76 4 times.
-// A HashMap makes this a single pass. This part is plain effectful code, and
+// A HashMap makes this a single pass, O(n) expected, against O(n * u) for
+// counting each ID by a scan of the list. This part is plain effectful code, and
 // it is NOT trusted: the specification in section 3 counts again, in the ID
 // list itself.
 effect function countIds(ids : List<Int>) -{IO}-> List<Entry> {
@@ -193,6 +196,10 @@ function onPodium(x : Int, b : Board()) -> Bool = x === first(b).id || x === sec
 // "Strictly" matters. The puzzle assumes three IDs clearly stand out. If 3rd
 // and 4th place were tied, "the three most common" would not be well defined,
 // and this check fails rather than letting us pick one arbitrarily.
+//
+// Cost: `beaten` counts again for every ID in the list, O(n^2): about 4 million
+// steps on the real input (2,033 IDs), 50 ms. That is the budget's limit, not
+// its middle: ten times the input takes 1.5 s (README, section 5).
 function isTopThree(ids : List<Int>, b : Board()) -> Bool {
   const a = first(b).count;
   const c2 = second(b).count;

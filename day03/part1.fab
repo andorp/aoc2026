@@ -195,8 +195,9 @@ function treeColumns<w : Nat>(row : Vec<Cell>[w]) -> List<Int> {
 // in one row, c1 < c2. That fixes the side, c2 - c1, and so the row of the
 // bottom edge: we only have to look up two cells there, in a HashSet of tree
 // positions. On the real input that is 6,511 pairs of trees and 13,022
-// lookups, against the specification's 1.4 million column checks. It shares no code
-// with the specification: different traversal, `Int` arithmetic, a hash set.
+// lookups, against the specification's 1.4 million column checks: O(sum of
+// k_r^2) for k_r trees in row r, against O(R^2 W). It shares no code with the
+// specification: different traversal, `Int` arithmetic, a hash set.
 effect function fastCount(forest : Forest) -{IO}-> Int {
   const width = natToInt(forest.w);
   const trees = hashSetNew()!;

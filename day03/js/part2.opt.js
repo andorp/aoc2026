@@ -40,6 +40,11 @@ const MkAlignedCount = (n) => ({ tag: "MkAlignedCount", n });
 
 const MkPos = (r, c) => ({ tag: "MkPos", r, c });
 
+const Empty = { tag: "Empty" };
+const Split = (below, at, above) => ({ tag: "Split", below, at, above });
+
+const MkPending = (height, set, next) => ({ tag: "MkPending", height, set, next });
+
 const MkCounts = (all, aligned) => ({ tag: "MkCounts", all, aligned });
 
 const MkSquareCount = (n) => ({ tag: "MkSquareCount", n });
@@ -534,52 +539,6 @@ function Pos$whas$wEq$m$eq($a, $b) {
   return Int$whas$wEq.eq($a.r, $b.r) && Int$whas$wEq.eq($a.c, $b.c);
 }
 
-function treeInRow($p0, $p1) {
-  while (true) {
-    let row = $p0;
-    let c = $p1;
-    let $v = row;
-    switch ($v.tag) {
-      case "VNil": { return false; }
-      default: { let x = $v.head; let rest = $v.tail; if (c === 0n) {
-  let $v1 = x;
-  switch ($v1.tag) {
-    case "Tree": { return true; }
-    default: return false;
-  }
-} else {
-  $p0 = rest;
-  $p1 = c - 1n;
-  continue;
-} }
-    }
-  }
-}
-
-function treeInRows($p0, $p1, $p2) {
-  while (true) {
-    let rows = $p0;
-    let r = $p1;
-    let c = $p2;
-    let $v = rows;
-    switch ($v.tag) {
-      case "Nil": { return false; }
-      default: { let row = $v.head; let rest = $v.tail; if (r === 0n) {
-  return treeInRow(row, c);
-} else {
-  $p0 = rest;
-  $p1 = r - 1n;
-  $p2 = c;
-  continue;
-} }
-    }
-  }
-}
-
-function isTree(forest, p) {
-  return p.r < 0n || p.c < 0n ? false : treeInRows(forest.rows, p.r, p.c);
-}
-
 function leftOf(base, p, q) {
   return MkPos(base.r - (q.c - p.c), base.c + (q.r - p.r));
 }
@@ -620,41 +579,115 @@ function trees(forest) {
   return treesAcc(forest.rows, 0n, Nil);
 }
 
-function squareOnLeft(forest, p, q) {
-  return !Pos$whas$wEq$m$eq(p, q) && isTree(forest, leftOf(q, p, q)) && isTree(forest, leftOf(p, p, q));
+function before(a, b) {
+  return a.r < b.r || a.r === b.r && a.c < b.c;
+}
+
+function member($p0, $p1) {
+  while (true) {
+    let s = $p0;
+    let p = $p1;
+    let $v = s;
+    switch ($v.tag) {
+      case "Empty": { return false; }
+      default: { let below = $v.below; let at = $v.at; let above = $v.above; if (Pos$whas$wEq$m$eq(p, at)) {
+  return true;
+} else {
+  if (before(p, at)) {
+    $p0 = below;
+    $p1 = p;
+    continue;
+  } else {
+    $p0 = above;
+    $p1 = p;
+    continue;
+  }
+} }
+    }
+  }
+}
+
+function carry($p0, $p1) {
+  while (true) {
+    let e = $p0;
+    let stack = $p1;
+    let $v = stack;
+    switch ($v.tag) {
+      case "Nil": { return Cons(e, Nil); }
+      default: { let top = $v.head; let rest = $v.tail; if (top.height === e.height) {
+  $p0 = MkPending(e.height + 1n, Split(top.set, top.next, e.set), e.next);
+  $p1 = rest;
+  continue;
+} else {
+  return Cons(e, stack);
+} }
+    }
+  }
+}
+
+function stackUp($p0, $p1) {
+  while (true) {
+    let ps = $p0;
+    let stack = $p1;
+    let $v = ps;
+    switch ($v.tag) {
+      case "Nil": { return stack; }
+      default: { let p = $v.head; let rest = $v.tail; $p0 = rest; $p1 = carry(MkPending(0n, Empty, p), stack); continue; }
+    }
+  }
+}
+
+function foldStack($p0, $p1) {
+  while (true) {
+    let stack = $p0;
+    let acc = $p1;
+    let $v = stack;
+    switch ($v.tag) {
+      case "Nil": { return acc; }
+      default: { let e = $v.head; let rest = $v.tail; $p0 = rest; $p1 = Split(e.set, e.next, acc); continue; }
+    }
+  }
+}
+
+function posSet(sorted) {
+  return foldStack(stackUp(sorted, Nil), Empty);
+}
+
+function squareOnLeft(trees, p, q) {
+  return !Pos$whas$wEq$m$eq(p, q) && member(trees, leftOf(q, p, q)) && member(trees, leftOf(p, p, q));
 }
 
 function sidesFrom($p0, $p1, $p2, $p3) {
   while (true) {
-    let forest = $p0;
+    let set = $p0;
     let p = $p1;
     let qs = $p2;
     let acc = $p3;
     let $v = qs;
     switch ($v.tag) {
       case "Nil": { return acc; }
-      default: { let q = $v.head; let rest = $v.tail; $p0 = forest; $p1 = p; $p2 = rest; $p3 = squareOnLeft(forest, p, q) ? acc + 1n : acc; continue; }
+      default: { let q = $v.head; let rest = $v.tail; $p0 = set; $p1 = p; $p2 = rest; $p3 = squareOnLeft(set, p, q) ? acc + 1n : acc; continue; }
     }
   }
 }
 
 function sidesAcc($p0, $p1, $p2, $p3) {
   while (true) {
-    let forest = $p0;
+    let set = $p0;
     let ps = $p1;
     let all = $p2;
     let acc = $p3;
     let $v = ps;
     switch ($v.tag) {
       case "Nil": { return acc; }
-      default: { let p = $v.head; let rest = $v.tail; $p0 = forest; $p1 = rest; $p2 = all; $p3 = sidesFrom(forest, p, all, acc); continue; }
+      default: { let p = $v.head; let rest = $v.tail; $p0 = set; $p1 = rest; $p2 = all; $p3 = sidesFrom(set, p, all, acc); continue; }
     }
   }
 }
 
 function sides(forest) {
   const ts = trees(forest);
-  return sidesAcc(forest, ts, ts, 0n);
+  return sidesAcc(posSet(ts), ts, ts, 0n);
 }
 
 function treeAt(set, height, width, r, c) {

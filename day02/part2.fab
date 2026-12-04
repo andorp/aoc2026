@@ -110,6 +110,7 @@ function furthest(pos : Color, bag : Bag, c : Color) -> Bool =
 //   - it must be the furthest choice (the trick),
 // and at the end the bag must be empty (so no letter is dropped). The first
 // and last checks together say that `out` is a rearrangement.
+// Cost: O(6n), six colors compared per instruction. As cheap as the algorithm.
 function followsTrick(pos : Color, bag : Bag, out : List<Color>) -> Bool = switch out {
   Nil => isEmpty(bag);
   Cons(c, rest) => switch count(bag, c) {
@@ -159,7 +160,9 @@ function firstInBag(bag : Bag, c : Color, tries : Nat) -> Option<Pick> = switch 
 // Challenge: "rearrange the colors in the robot's program so that each color
 // causes the robot to move as far as possible". One output instruction per
 // input instruction: the program itself is the fuel, so the recursion is
-// structural. The result is NOT trusted: section 4 checks it.
+// structural. The result is NOT trusted: section 4 checks it. Cost: O(6n), at
+// most six tries of `firstInBag` per instruction, instead of re-sorting or
+// searching the remaining program at every step (O(n^2)).
 function rearrangeAcc(pos : Color, bag : Bag, fuel : List<Color>, acc : List<Color>) -> List<Color> =
   switch fuel {
     Nil => reverse(acc);

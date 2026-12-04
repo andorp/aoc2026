@@ -109,8 +109,9 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
      graphs and grids, DP or memoization for overlapping subproblems, union-find, cycle detection
      plus arithmetic for "after 10⁹ steps", coordinate compression, closed-form maths, bit tricks.
    - **The certificate must be cheap too.** It runs at run time, so a brute-force specification
-     can cost more than a clever algorithm saves (Day 3 part 2's spec checks all 1.66M pairs of
-     trees and takes most of the run time). Prefer checks that are easier than solving: verify a
+     can cost more than a clever algorithm saves. Day 3 part 2's first spec walked the map for
+     each of ~2M lookups and took 1.5 s; a pure balanced search tree (`PosSet`) made it 0.3 s.
+     Day 1's O(n²) `beaten` fits at 2,033 lines but takes 1.5 s at ten times that. Prefer checks that are easier than solving: verify a
      witness (a path, an assignment, a cut) instead of searching for one, check local conditions
      of an optimum (each edge relaxed, each choice the trick's), recount in linear time. When even
      that is too slow, prove the property instead, or certify a smaller statement and say in "What
@@ -243,6 +244,12 @@ Follow `day01/part1.fab`:
 - A type's value parameter may be a function: `data BestThree(better : (Int, Int) -> Bool, ids : List<Int>)`
   (Day 1 part 2). A function that takes an `Option<BestThree(better, ids)>` must take `better` and
   `ids` too, so they are in scope for its type.
+- A specification needs fast lookup but `Array`/`HashMap`/`HashSet` are `-{IO}->`: build a pure
+  balanced search tree (Day 3 part 2's `PosSet`). Splitting a list in halves by length isn't
+  structural, so a function in a type can't do it; build from a *sorted* list with a stack of
+  perfect trees, merging equal heights like a binary carry (`carry`, `stackUp`, `foldStack`).
+- `lower` is a reserved builtin name: a binder `lower` is
+  `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every
   looked-up point that can lie off the map (Day 3 part 2's `treeAt`).
 - `import { answer as alignedAnswer } from "./part1.fab"` reuses a function whose name the

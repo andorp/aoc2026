@@ -298,6 +298,23 @@ FableScript details in this function:
   the tails of `cols`, and `break` leaves it at `Nil`.
 - Each `hashSetHas(…)!` is bound to a `const` before the `if`, so the condition is a plain `Bool`.
 
+**What it costs**, for an R × W map with T trees:
+
+- *Naive:* try every square: every top-left corner and every side, O(R · W · min(R, W)), about
+  924,000 candidates here, each with four lookups.
+- *The specification:* every pair of rows, zipped column by column: O(R² · W), about 1.4 million
+  column checks. Written for clarity, and still fine at this size.
+- *The algorithm:* fix the **anchor**. Two trees in one row determine the whole square, so we
+  enumerate pairs of trees in a row, O(Σ kᵣ²) for kᵣ trees in row r, and do two O(1) hash lookups
+  for each. On a sparse map (here 1,290 trees in 19,881 cells) that is 6,511 pairs, two orders of
+  magnitude fewer than the specification's work. On a full map it is O(R · W²), no better than
+  the specification, but such a map has a square at nearly every pair anyway.
+
+The whole program, check included, takes about 80 ms in node. Tiling the input 2 × 2 (282 × 282)
+takes 0.37 s and 3 × 3 takes 1.9 s: both the specification and the algorithm grow with the cube
+of the side here, and the specification is the larger term. If a part 2 had made the map much
+bigger, the check would have been the first thing to rewrite.
+
 This function is **not trusted**, and it isn't proven: the next section checks its result.
 
 ## 6. The certified answer: a count that carries its proof
@@ -476,54 +493,50 @@ function leftOf(base : Pos, p : Pos, q : Pos) -> Pos = MkPos(base.r - (q.c - p.c
 ```
 
 For `p = (0, 0)` and `q = (0, 1)`, a side pointing right, `leftOf` gives `(-1, 1)` and `(-1, 0)`:
-the square above it, which is on the left when you face right. That square is off the map, and a
-point off the map is not a tree:
-
-```fable
-function isTree(forest : Forest, p : Pos) -> Bool =
-  p.r < 0 || p.c < 0 ? false : (switch forest { MkForest(w, rows) => treeInRows(rows, p.r, p.c); })
-```
-
-`treeInRows` walks down `r` rows and `treeInRow` along `c` cells of a `Vec<Cell>[w]`. A point
-below or right of the map runs off the end of the rows or of the row, and is not a tree. There
-are no bounds to compute and none to get wrong. The negative sides do need the guard, because a
-walk that counts down from `-1` would never reach 0.
+the square above it, which is on the left when you face right. That square is off the map. In
+part 1 every corner we asked about lay inside the map; here negative and too-large coordinates are
+ordinary values, which is why `Pos` holds `Int`s and not `Nat`s.
 
 `data Pos … has <Eq>` derives `eq` on points (§16), comparing both `Int` fields.
 
 ## 8. The specification: every side of every square
 
 ```fable
-function squareOnLeft(forest : Forest, p : Pos, q : Pos) -> Bool =
-  !eq(p, q) && isTree(forest, leftOf(q, p, q)) && isTree(forest, leftOf(p, p, q))
+function squareOnLeft(trees : PosSet, p : Pos, q : Pos) -> Bool =
+  !eq(p, q) && member(trees, leftOf(q, p, q)) && member(trees, leftOf(p, p, q))
 ```
 
-The side from tree `p` to tree `q` has a square of trees on its left. `p` and `q` must differ:
-from `p` to `p` the vector is zero, both "turned" corners are `p` again, and every tree would
-count as a square of side 0. The specification then looks at every *ordered* pair of trees:
+The side from tree `p` to tree `q` has a square of trees on its left: both turned corners are in
+the set of trees (`PosSet`, below). A corner off the map is simply not in the set, so there are no
+bounds to compute and none to get wrong. `p` and `q` must differ: from `p` to `p` the vector is
+zero, both "turned" corners are `p` again, and every tree would count as a square of side 0. The
+specification then looks at every *ordered* pair of trees:
 
 ```fable
-function sidesFrom(forest : Forest, p : Pos, qs : List<Pos>, acc : Int) -> Int = switch qs {
+function sidesFrom(set : PosSet, p : Pos, qs : List<Pos>, acc : Int) -> Int = switch qs {
   Nil => acc;
-  Cons(q, rest) => sidesFrom(forest, p, rest, squareOnLeft(forest, p, q) ? acc + 1 : acc);
+  Cons(q, rest) => sidesFrom(set, p, rest, squareOnLeft(set, p, q) ? acc + 1 : acc);
 }
 ```
 
 ```fable
-function sidesAcc(forest : Forest, ps : List<Pos>, all : List<Pos>, acc : Int) -> Int = switch ps {
+function sidesAcc(set : PosSet, ps : List<Pos>, all : List<Pos>, acc : Int) -> Int = switch ps {
   Nil => acc;
-  Cons(p, rest) => sidesAcc(forest, rest, all, sidesFrom(forest, p, all, acc));
+  Cons(p, rest) => sidesAcc(set, rest, all, sidesFrom(set, p, all, acc));
 }
 ```
 
 ```fable
 function sides(forest : Forest) -> Int {
   const ts = trees(forest);
-  return sidesAcc(forest, ts, ts, 0);
+  return sidesAcc(posSet(ts), ts, ts, 0);
 }
 ```
 
-(`trees` lists the tree positions row by row, by structural recursion over the rows and cells.)
+(`trees` lists the tree positions in reading order, row by row, by structural recursion over the
+rows and cells.) The set is built **here, from the map**. The algorithm has a set of trees too,
+but handing that one in would let the specification trust the algorithm's work: Day 1's first
+certificate made that mistake with a count table.
 
 **Why each square is counted exactly four times.** Walk around a square keeping its inside on
 your left. You walk its four sides, each from one corner to the next, and each of those ordered
@@ -536,13 +549,71 @@ So the claim to check is `4 * n === sides(forest)`, not `n === sides(forest) / 4
 truncates (§3), and a count that isn't a multiple of 4 would quietly round down. As a
 multiplication, the claim is exact.
 
-**Cost.** 1,290 trees give 1,664,100 ordered pairs, and most pairs fail at the first lookup. A
-lookup walks the rows and cells, because no pure structure in the library has fast indexing (an
-`Array` or `HashSet` is `-{IO}->` and can't appear in a type). The whole program takes about 1.5 s
-as JavaScript and 3.7 s under `fable run`, nearly all of it the specification. A prototype
-went through `toList(row)` on every lookup, copying a row of 141 cells each time, and took 2.6 s
-in node. A first `treeInRows` that built a new `MkPos` for each row stepped over cost about
-0.3 s more than the final one, which passes `r` and `c` as plain `Int`s.
+### The cost of the check, and a pure search tree
+
+A certificate runs on every input, so it has a time budget like the algorithm. What does it cost?
+
+- **The pairs.** 1,290 trees give 1,664,100 ordered pairs. Could a cleverer check avoid them? Not
+  for a *count*. A list of the squares found would be a cheap witness that they exist, but only a
+  recount shows that none is missing. So O(T²) pairs is the floor, and the algorithm pays it too.
+  The constant per pair is what we can choose.
+- **The lookups, first version.** "Is there a tree at `p`?" walked down `r` rows of the map and
+  along `c` cells: up to 141 + 141 steps, for up to two lookups per pair. That took **1.5 s** in
+  node and 3.7 s under `fable run`, nearly all of it the specification. The library has no pure
+  structure with fast lookup: `Array` and `HashSet` are `-{IO}->`, and a type can't call them.
+- **The lookups, now.** A balanced binary search tree of the tree positions answers in about
+  log₂ 1290 ≈ 11 comparisons. The whole program now takes **0.3 s**, 5 times faster, and the
+  specification is still pure and total.
+
+```fable
+data PosSet { Empty | Split(below : PosSet, at : Pos, above : PosSet) }
+```
+
+```fable
+function member(s : PosSet, p : Pos) -> Bool = switch s {
+  Empty => false;
+  Split(below, at, above) => eq(p, at) ? true : before(p, at) ? member(below, p) : member(above, p);
+}
+```
+
+`before` is reading order, row first: `a.r < b.r || (a.r === b.r && a.c < b.c)`. It compares
+whole points, so unlike the algorithm's `r * width + c` there is no key to collide.
+
+Building a balanced tree usually means "take the middle element, recurse on both halves". But
+`sides` appears in a type, so it must be **total** (§24), and the checker accepts only structural
+recursion: a half of a list, found by counting, isn't a sub-term. A structural construction from
+a *sorted* list exists, and it works like counting in binary:
+
+```fable
+data Pending { MkPending(height : Int, set : PosSet, next : Pos) }
+```
+
+```fable
+function carry(e : Pending, stack : List<Pending>) -> List<Pending> = switch stack {
+  Nil => Cons(e, Nil);
+  Cons(top, rest) => top.height === e.height
+    ? carry(MkPending(e.height + 1, Split(top.set, top.next, e.set), e.next), rest)
+    : Cons(e, stack);
+}
+```
+
+The stack holds perfect trees of decreasing height, each followed by one more position, `next`,
+which is above everything in its tree and below everything after it. A new position arrives as an
+empty tree followed by itself. Whenever the two top trees have the same height, they become one
+tree, one level higher, with the lower tree's `next` at the root, exactly like a carry in binary
+addition. Each recursive call is on `rest` (or, in `stackUp`, on the rest of the list), so the
+checker sees the descent. At the end, `foldStack` joins the at most log₂ T leftover trees from
+the top: the depth stays within 2 log₂ T, about 22 here. It is O(T) to build.
+
+What the order buys, and what it doesn't: `member` says "yes" only when it meets `p` itself, and
+the set holds exactly the positions from `trees`. So even a *wrong* order can't invent a tree; it
+can only miss one, when the search turns the wrong way. Variant 10 below orders the set by column
+instead of by row, while `trees` stays in reading order: the specification misses squares and the
+certificate refuses.
+
+FableScript detail: `lower` is a reserved builtin name. `Split(lower, at, higher) => …` fails with
+`` type error: `lower` is a reserved builtin name and cannot be redefined ``, hence `below` and
+`above`.
 
 ## 9. The algorithm: one canonical side
 
@@ -575,8 +646,8 @@ square once, and turns *right*, `(dr, dc) -> (dc, -dr)`, to find the other corne
 ```
 
 It shares no logic with the specification, only the `Pos` type. It uses a canonical side
-instead of all four, turns right instead of left, and looks corners up in a hash set instead of
-walking the map. (Turning
+instead of all four, turns right instead of left, and looks corners up in a hash set under the key
+`r * width + c` instead of a search tree ordered by `(r, c)`. (Turning
 right is a choice, not a necessity: variant 5 shows that turning left works too.)
 
 The bounds check in `treeAt` is not optional this time. In part 1 every looked-up column lay
@@ -617,7 +688,7 @@ different puzzles. A bug that loses grid-aligned squares fails both (variant 3).
 
 In the JavaScript, `MkSquareCount = (n) => ({ tag: "MkSquareCount", n })`: the map parameter and
 the proof are gone, as in part 1. The specification's walks (`sidesFrom`, `sidesAcc`,
-`treeInRows`, `treeInRow`) are all `while (true)` loops.
+`stackUp`, `foldStack`, `member`) are all `while (true)` loops. `carry` is too.
 
 A FableScript detail from writing this: an *expression* `switch` arm can't be a block.
 `MkForest(w, rows) => { const ts = …; return …; }` is refused with
@@ -644,7 +715,7 @@ Every case agrees across `fable run` and both JavaScript builds (`results.md`).
 
 ## Try breaking part 2
 
-Real outputs and messages, fable 0.48.0. Variants 1 to 4 and 6 are bugs the types can't see:
+Real outputs and messages, fable 0.48.0. Variants 1 to 4, 6 and 10 are bugs the types can't see:
 
 1. **The specification forgets `p ≠ q`.** Drop `!eq(p, q) &&`: every tree is a side of a square
    of size 0, and the count grows by 1,290. Example, `rotated-full-7x7` and input:
@@ -704,12 +775,26 @@ These don't compile:
    type error: cannot unify Truth with IsTrue(4*n===sides(forest))
    ```
 
+And one in the specification's search tree:
+
+10. **Order the set by column.** `before` compares `c` first, while `trees` still lists the
+    positions in reading order. It compiles, and the tree is no longer a search tree for its own
+    order: `member` turns the wrong way and misses trees. The example, the 7 × 7 map,
+    `rotated-six-tilted` and the input give `no certified answer`; `rotated-wraps-around`, which
+    has no square, still gives a certified 0. A wrong set makes the specification count *fewer*
+    squares, never more.
+
 ## What is *not* proven in part 2
 
 - **The specification is trusted**, including the argument that each square has exactly four
   sides with its inside on the left. The argument is short, and two Python readings, the puzzle's
   maps and part 1's independent count of the grid-aligned squares all agree with it. But it is an
   argument, not a proof the checker has seen.
+- **The search tree is not proven correct.** That `member` finds every position `posSet` was
+  given relies on `trees` being in reading order and on `carry` keeping the order; neither is
+  stated in a type. What *is* sure by construction is the other half: `member` never says yes to
+  a position that isn't a tree. Before switching, the old walking lookup and the tree gave the
+  same `sides` on every case, the example, the input and 40 random maps.
 - **The algorithm is checked, not proven**, as in part 1: a bug gives a refusal.
 - **What happens after `.n` is trusted.** The type follows the number up to `count.n`. Printing
   `showInt(count.n + 1)` compiles and prints 1104. The trusted code shrinks to one line of
