@@ -317,6 +317,23 @@ Follow `day01/part1.fab`:
 - A run-time value can't be transported along an **erased** `Id` (`` quantity error: `same` is
   erased (0 runtime uses) but is used 1 time ``), and the library's `substInt`/`substBool` are
   erased. Make the equality lemma an ordinary function (Day 4's `revRev`: a loop returning `Refl`).
+- **`fable:nat`'s `natToInt` overflows node's stack** around 10,000 (`1 + natToInt(p)` is not a
+  tail call). Count with an accumulator, `countNat(n, acc)` (Day 4's `size`). `intToNat` is fine.
+- **A file name starting with a digit breaks `fable run` and the plain build** (0.48.0) when the
+  file defines a function that an imported module also defines: the local one is prefixed with
+  the file name (`6-x…$m$tryLength`), not a JS identifier, and the only message is
+  `Invalid or unexpected token`. `--opt` works. Name scratch variants `v6-…`, not `6-…`.
+- **Rewriting with an equation about an expression.** `if`/`switch` refine only variables. Prove
+  `Id<Bool>[natEq(n, k), false]` by induction, then substitute it through a lemma over variables:
+  `pick(b, v, same : Id<Bool>[b, v], x, y) -> Id<Nat>[b ? x : y, v ? x : y] = switch same { Refl => Refl; }`.
+  Chain equalities with `fable:id`'s `trans`/`cong` (implicit endpoints). Day 4 part 2.
+- **Periodicity without arithmetic** (Day 4 part 2): for a step function iterated by `stepN`,
+  prove "one step first or last" (`stepLast`), then "n and a steps commute" (`stepSwap`), then
+  the period from 0 only (`backToStart`); `stepSwap` carries it to every reachable state. No
+  `+`, `-` or commutativity lemmas needed.
+- **A witness per case of a "for all"**: a `Nat`-walk witness (`MkClash(a, m)`: spot a and the
+  spot S(m) periods on, found by dropping, not by `natMul`) is cheap to check and keeps the proof
+  structural. Day 4 part 2: part 1's program took 7.4 s on the long barcode, part 2's 0.27 s.
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

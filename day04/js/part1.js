@@ -2686,8 +2686,20 @@ function Color$whas$wEq$m$eq($a, $b) {
 
 const Color$whas$wEq = { eq: Color$whas$wEq$m$eq };
 
+function countNat($p0, $p1) {
+  while (true) {
+    let n = $p0;
+    let acc = $p1;
+    let $v = n;
+    switch ($v.tag) {
+      case "Z": { return acc; }
+      default: { let p = $v.pred; $p0 = p; $p1 = acc + 1n; continue; }
+    }
+  }
+}
+
 function size(prog) {
-  return natToInt(S(prog.k));
+  return countNat(S(prog.k), 0n);
 }
 
 function natEq($p0, $p1) {

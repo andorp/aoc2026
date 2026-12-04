@@ -67,14 +67,6 @@ function digit(d) {
   return "0123456789".slice(Number(d), Number(d + 1n));
 }
 
-function natToInt(n) {
-  const $s = n;
-  switch ($s.tag) {
-    case "Z": { return 0n; }
-    default: return 1n + natToInt($s.pred);
-  }
-}
-
 function lengthAcc($p0, $p1) {
   while (true) {
     let xs = $p0;
@@ -353,8 +345,20 @@ function Color$whas$wEq$m$eq($a, $b) {
   }
 }
 
+function countNat($p0, $p1) {
+  while (true) {
+    let n = $p0;
+    let acc = $p1;
+    let $v = n;
+    switch ($v.tag) {
+      case "Z": { return acc; }
+      default: { let p = $v.pred; $p0 = p; $p1 = acc + 1n; continue; }
+    }
+  }
+}
+
 function size(prog) {
-  return natToInt(S(prog.k));
+  return countNat(S(prog.k), 0n);
 }
 
 function natEq($p0, $p1) {
@@ -700,7 +704,7 @@ function planTotal($p0, $p1) {
     let $v = plan;
     switch ($v.tag) {
       case "Done": { return acc; }
-      default: { let prog = $v.prog; let more = $v.more; $p0 = more; $p1 = acc + natToInt(S(prog.k)); continue; }
+      default: { let prog = $v.prog; let more = $v.more; $p0 = more; $p1 = acc + size(prog); continue; }
     }
   }
 }

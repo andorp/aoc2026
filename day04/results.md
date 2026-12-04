@@ -7,19 +7,44 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 
 ## part1.fab
 
-`js/part1.js`: 3145 lines, `js/part1.opt.js`: 802 lines.
+`js/part1.js`: 3157 lines, `js/part1.opt.js`: 806 lines.
 
 | case | `fable run` | `node js/part1.js` | `node js/part1.opt.js` |
 |---|---|---|---|
 | `example` | `16` | same | same |
 | `input` | `8041` | same | same |
+| `cases/all-smudged` | `2` | same | same |
+| `cases/crlf` | `not a list of barcodes of r, o, y, g, b, v and '?'` | same | same |
 | `cases/empty` | `0` | same | same |
 | `cases/empty-line` | `not a list of barcodes of r, o, y, g, b, v and '?'` | same | same |
+| `cases/example-part2` | `31` | same | same |
 | `cases/long-one-color` | `1` | same | same |
 | `cases/not-a-color` | `not a list of barcodes of r, o, y, g, b, v and '?'` | same | same |
 | `cases/one-smudge` | `1` | same | same |
 | `cases/six-then-wrap` | `6` | same | same |
 | `cases/smudge-is-not-transitive` | `3` | same | same |
 | `cases/upper-case` | `not a list of barcodes of r, o, y, g, b, v and '?'` | same | same |
+| `cases/wrap-across-lines` | `5` | same | same |
+
+## part2.fab
+
+`js/part2.js`: 3462 lines, `js/part2.opt.js`: 836 lines.
+
+| case | `fable run` | `node js/part2.js` | `node js/part2.opt.js` |
+|---|---|---|---|
+| `example` | `29 (part 1 via witnesses: 16)` | same | same |
+| `input` | `1601 (part 1 via witnesses: 8041)` | same | same |
+| `cases/all-smudged` | `1 (part 1 via witnesses: 2)` | same | same |
+| `cases/crlf` | `not a barcode of r, o, y, g, b, v and '?'` | same | same |
+| `cases/empty` | `1 (part 1 via witnesses: 0)` | same | same |
+| `cases/empty-line` | `4 (part 1 via witnesses: not a list of barcodes)` | same | same |
+| `cases/example-part2` | `16 (part 1 via witnesses: 31)` | same | same |
+| `cases/long-one-color` | `1 (part 1 via witnesses: 1)` | same | same |
+| `cases/not-a-color` | `not a barcode of r, o, y, g, b, v and '?'` | same | same |
+| `cases/one-smudge` | `1 (part 1 via witnesses: 1)` | same | same |
+| `cases/six-then-wrap` | `6 (part 1 via witnesses: 6)` | same | same |
+| `cases/smudge-is-not-transitive` | `3 (part 1 via witnesses: 3)` | same | same |
+| `cases/upper-case` | `not a barcode of r, o, y, g, b, v and '?'` | same | same |
+| `cases/wrap-across-lines` | `2 (part 1 via witnesses: 5)` | same | same |
 
 **All builds agree with `fable run`.**

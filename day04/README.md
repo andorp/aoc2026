@@ -80,10 +80,11 @@ index says "non-empty" rather than "square". Trying to build `MkProgram(Z, VNil)
 type error: cannot unify Vec<Color>[Z] with Vec<Color>[S(Z)]
 ```
 
-The cost is `S(k)` as an `Int`:
+The cost is `S(k)` as an `Int`, counted with an accumulator (`countNat`, a loop; part 2 explains
+why not `fable:nat`'s `natToInt`):
 
 ```fable
-function size(prog : Program) -> Int = natToInt(S(prog.k))
+function size(prog : Program) -> Int = countNat(S(prog.k), 0)
 ```
 
 ## 3. The printer and the specification
@@ -528,3 +529,297 @@ And one in the specification, which no certificate can catch:
 - **Parsing is trusted**, beyond refusing unknown characters and empty lines.
 - **The compiler and node** are trusted to run what the checker accepted, and the checker to be
   sound.
+
+# Part 2: one giant barcode
+
+**Puzzle.** The document was never a list: remove the newlines, and it is one barcode. Find the
+fewest instructions that reprint it. The puzzle's new example (`cases/example-part2`, 70 spots)
+needs 16. Our input becomes a barcode of 20,000 spots, 6,654 of them readable, and a few lines of
+Python (try p = 1, 2, … as in part 1) answer **1601**.
+
+**What changes, and what breaks.** The question is part 1's question, so part 1's printer
+(`reprints`) and its specification (`NoShorter(code, k)`, "no program of fewer instructions
+reprints the barcode") are imported unchanged. What breaks is the *size*. Part 1's run-time test,
+`shorterAllClash`, looks for a clash among pairs of spots for each of the p − 1 shorter lengths,
+and counts instructions in unary: a test written for barcodes of 8 spots. Part 1's program run
+as it is on this barcode (the whole input on one line) takes **7.4 s**, search and certificate
+together, against a budget well under one second.
+
+So part 2 changes the *certificate* and keeps the theorem: the algorithm hands over, for each
+shorter length, the clash it found, and the checker only verifies it. That needs one new lemma
+about the printer, proven in FableScript like the rest (`CLAUDE.md`, strategy step 7).
+
+The code is in [`part2.fab`](part2.fab). New ideas today: a **witness** for each case of a
+universal claim, and a proof that the printer is **periodic**, by structural induction and
+without arithmetic.
+
+## 7. The witness
+
+A length p = S(j) is ruled out by two readable spots of different colors, a whole number of
+lengths apart: both are printed by the same instruction, which can't show two colors. The search
+finds such a pair anyway (it is the moment it gives up on p), so it can hand it over:
+
+```fable
+data Clash { MkClash(a : Nat, m : Nat) }
+```
+
+`MkClash(a, m)` says: spot `a`, and the spot S(m) · S(j) further on. Both numbers are `Nat`s:
+the test walks to them with `dropN`, and the proof follows the same walk.
+
+```fable
+function dropN(n : Nat, xs : List<Spot>) -> List<Spot> = switch n {
+  Z => xs;
+  S(m) => switch xs { Nil => Nil; Cons(x, rest) => dropN(m, rest); };
+}
+
+function dropPeriods(m : Nat, q : Nat, xs : List<Spot>) -> List<Spot> = switch m {
+  Z => dropN(q, xs);
+  S(m1) => dropPeriods(m1, q, dropN(q, xs));
+}
+
+function clashPair(here : List<Spot>, m : Nat, q : Nat) -> Bool = switch here {
+  Nil => false;
+  Cons(spot, rest) => switch spot {
+    Seen(c) => firstDiffers(c, dropPeriods(m, q, here));
+    Smudged => false;
+  };
+}
+
+function witnessed(code : List<Spot>, j : Nat, w : Clash) -> Bool =
+  clashPair(dropN(w.a, code), w.m, S(j))
+```
+
+There is no multiplication: "S(m) · q further on" is "drop q spots, S(m) times". That keeps the
+proof structural. With `natMul` and a `drop` by a product, it would need lemmas about
+multiplication first. `allWitnessed(code, k, ws)` asks for one witness per shorter length, the
+longest first, the same shape as part 1's `shorterAllClash`.
+
+**Cost.** One witness costs a + S(m) · S(j) list steps: the position of the far spot. On the
+input the witnesses together walk 1.3 million steps, about as many spots as the search visits
+(the clash usually comes early). Part 1's test, by contrast, looks for a clash itself, and
+compares instruction numbers in unary at each step.
+
+## 8. The proof: the printer is periodic
+
+Part 1's proof follows the printer one spot at a time. A witness skips S(m) · S(j) spots, so the
+proof needs one new fact: **after S(k) steps, the printer's counter is back where it was.** On
+paper this is "i mod q is periodic"; it would be easy to leave it at that. Here it is a chain of
+lemmas about part 1's own counter, `nextSlot(s, k) = natEq(s, k) ? Z : S(s)`, and the counter
+after n steps:
+
+```fable
+function stepN(n : Nat, s : Nat, k : Nat) -> Nat = switch n {
+  Z => s;
+  S(n1) => stepN(n1, nextSlot(s, k), k);
+}
+```
+
+**Printing survives a drop.** If the program prints `xs` from instruction `s`, it prints
+`dropN(n, xs)` from `stepN(n, s, k)`. By induction on n, taking one spot off with `andR`:
+
+```fable
+erased function printsDrop(k : Nat, ins : Vec<Color>[S(k)], n : Nat, s : Nat, xs : List<Spot>,
+    fits : IsTrue(printsFrom(k, ins, s, xs))) -> IsTrue(printsFrom(k, ins, stepN(n, s, k), dropN(n, xs))) =
+```
+
+**The period, without arithmetic.** The obvious proof counts: from s, k − s steps up to k, one
+wrap to 0, s steps back up to s, and k − s + 1 + s = S(k). That needs subtraction, addition and
+commutativity. A detour avoids all of them:
+
+1. `stepLast`: one extra step can be taken first or last, `stepN(n, nextSlot(s, k), k)` =
+   `nextSlot(stepN(n, s, k), k)`. By induction on n, and each case is the definition.
+2. `stepSwap`: so n steps and a steps commute, by induction on a, using `stepLast`:
+
+   ```fable
+   erased function stepSwap(n : Nat, a : Nat, s : Nat, k : Nat) -> Id<Nat>[stepN(n, stepN(a, s, k), k), stepN(a, stepN(n, s, k), k)] =
+     switch a {
+       Z => Refl;
+       S(a1) => trans(stepSwap(n, a1, nextSlot(s, k), k), cong((t : Nat) => stepN(a1, t, k), stepLast(n, s, k)));
+     }
+   ```
+
+3. `stepUp`: from 0 the counter counts up, `stepN(n, Z, k) = n` for n ≤ k. Each step is
+   `nextSlot(n1, k)` with n1 < k, where `natEq(n1, k)` is `false` (`ltNotEq`).
+4. `backToStart`: `stepN(S(k), Z, k) = Z`: k steps up to k, then `natEq(k, k)` is `true`
+   (`eqSelf`) and the counter wraps.
+5. `periodic`: every counter the printer reaches is `stepN(a, Z, k)` for some a, and
+
+   ```fable
+   erased function periodic(k : Nat, a : Nat) -> Id<Nat>[stepN(S(k), stepN(a, Z, k), k), stepN(a, Z, k)] =
+     trans(stepSwap(S(k), a, Z, k), cong((t : Nat) => stepN(a, t, k), backToStart(k)))
+   ```
+
+   Swap the a steps and the S(k) steps, and the S(k) steps from 0 come back to 0.
+
+The trick is to state periodicity only for counters reached *from 0*, which is all the printer
+ever uses. Then "back to the start" (step 4) is a fact about one starting point, and `stepSwap`
+moves it to every other.
+
+`trans` and `cong` come from `fable:id` (HANDBOOK §9): `trans(p, q)` chains two equalities, and
+`cong(f, p)` applies `f` to both sides. Their endpoints are implicit, read off the proofs' types,
+so a chain names only its steps.
+
+Two helpers rewrite a `Bool` inside a type. `natEq(n1, k)` is not a variable, so `if` can't refine
+it. Instead, a lemma proves `Id<Bool>[natEq(n1, k), false]`, and `pick` substitutes it into the
+condition of `nextSlot`'s ternary:
+
+```fable
+erased function pick(b : Bool, v : Bool, same : Id<Bool>[b, v], x : Nat, y : Nat) -> Id<Nat>[b ? x : y, v ? x : y] =
+  switch same { Refl => Refl; }
+```
+
+Inside `pick`, `b` *is* a variable, so the `switch` on `Refl` can unify it with `v`. This is the
+general way to rewrite with an equation in FableScript: a small lemma over variables, called with
+the real expressions (part 1's `andL`, `contra` work the same way).
+
+**From period to witness.** `oneRound` puts `printsDrop` and `periodic` together: one period
+further on, the printer is at the same instruction. `printsPeriods` repeats it S(m) times, by
+induction on m. Then `farAgrees` uses part 1's `agree`: the far spot is printed by the same
+instruction as spot `a`, so it can't differ from it. That gives the counterpart of part 1's
+`clashRulesOut`:
+
+```fable
+erased function witnessRulesOut(code : List<Spot>, j : Nat, w : Clash, ok : IsTrue(witnessed(code, j, w)),
+    ins : Vec<Color>[S(j)]) -> IsFalse(reprints(MkProgram(j, ins), code)) =
+```
+
+and the same theorem as part 1, from a cheaper test:
+
+```fable
+erased function noShorterBy(code : List<Spot>, k : Nat, ws : List<Clash>, all : IsTrue(allWitnessed(code, k, ws))) -> NoShorter(code, k) =
+  (j : Nat, shorter : IsTrue(natLt(j, k)), ins : Vec<Color>[S(j)]) => witnessBelow(code, k, ws, all, j, shorter, ins)
+```
+
+`witnessBelow` is part 1's `clashBelow` with a list of witnesses alongside the induction on k.
+The whole proof is 21 erased functions, and the checker accepted it on the first try. Planning it before the code
+helped: each lemma's type was written first, and the representation (a `Nat` walk instead of a
+product) was chosen so that each one is an induction over one argument.
+
+## 9. The algorithm, and the certified answer
+
+`tryLength` is part 1's, with two changes. It stops at the first clash, and it remembers where
+each slot's first color came from, so the clash comes out as a witness:
+
+```fable
+  if (b >= 0) { return Clashes(MkClash(intToNat(a), intToNat((b - a) / p - 1))); }
+  return Fits(arrayToList(color)!);
+```
+
+`(b - a) / p` is a whole number by construction (the two spots share the slot `i % p`), and
+`- 1` because the witness counts S(m) periods. An off-by-one here does not give a wrong answer:
+the witness check fails, and the answer is refused (variant 6 below).
+
+`search` tries p = 1, 2, … and collects the witnesses, newest first, which is the order
+`allWitnessed` wants. The early stop matters: the search visits 1.3 million spots on the input,
+where scanning the whole barcode for each of 1,601 lengths would be 32 million.
+
+The answer carries part 1's two proofs about one barcode:
+
+```fable
+data Fewest(code : List<Spot>) {
+  MkFewest(prog : Program, erased prints : IsTrue(reprints(prog, code)), erased fewest : NoShorter(code, prog.k))
+}
+```
+
+`main` also computes part 1's answer through `search` and `noShorterBy`, line by line, as a
+cross-check: the input gives 8041, as part 1's own certificate does.
+
+**Timing.** Both bundles, on the input and on bigger barcodes (all checked against Python):
+
+| barcode | spots | answer | time |
+|---|---|---|---|
+| the input | 20,000 | 1,601 | 263–283 ms |
+| the input, extended with spots printed by its own program | 60,000 | 1,601 | 0.47 s |
+| the same | 200,000 | 1,601 | 1.1 s |
+| the input repeated 3 times | 60,000 | 20,000 | 18 s |
+| the input repeated 10 times | 200,000 | 20,000 | 25 s |
+| part 1's program, the input on one line | 20,000 | 1,601 | 7.4 s |
+
+On the input, the profile splits the time three ways: `reprints` (28%), the search (about 45%),
+and the witnesses. The repeated inputs are a different problem: the barcode no longer has a
+short program, the answer jumps to 20,000, and both the search and `reprints` are
+O(L · answer). `reprints` costs that because the specification's printer counts in unary:
+`at(ins, s)` and `natEq(s, k)` are O(s). The fix for the search is the O(L log L) FFT route
+described in part 1's section 5, which also yields the witnesses (for each ruled-out p, one
+multiple of p at which two colors clash). The fix for `reprints` would be a printer that walks the
+instruction vector, with a proof that it agrees with `printsFrom`. Neither is worth it for an
+answer of 1,601, so we stop here and say so.
+
+**A stack overflow on the way.** The repeated inputs first crashed in `size`: `fable:nat`'s
+`natToInt` is `1 + natToInt(p)`, which is not a tail call, and node's stack gives out around
+10,000. Part 1's `size` now uses `countNat(n, acc)`, an accumulator version that compiles to a
+loop.
+
+## Running part 2
+
+```
+$ fable run day04/part2.fab day04/cases/example-part2
+16 (part 1 via witnesses: 31)
+$ fable run day04/part2.fab day04/input
+1601 (part 1 via witnesses: 8041)
+$ scripts/run.sh 4 2
+```
+
+`day04/example` is part 1's example; as one barcode it needs 29. The new cases are
+`example-part2` (16), `wrap-across-lines` (`rg`, `rg`, `r`: 2 as one barcode, 5 as three),
+`all-smudged` (1) and `crlf` (refused: `\r` is not a color, as in part 1). Newlines are skipped
+anywhere, so `empty-line` is fine in part 2 (4), and `empty` is an empty barcode: one instruction
+(a program can't have zero). `results.md` shows all three ways of running agree.
+
+## Try breaking part 2
+
+Variants 1–5 and 9 attack the proof; each is a type error. Variants 6–8, 10 and 11 attack the
+algorithm; each gives `no certified answer`, for part 2 and for the part 1 cross-check.
+
+1. **Fake the proof**: `MkFewest(code, found.prog, prints, trivial)`:
+   ```
+   type error: cannot unify Truth with NoShorter(code, found.prog.k)
+   ```
+2. **Skip the witness test**: `whenTrue(true, (all) => …)`:
+   ```
+   type error: cannot unify IsTrue(true) (that is, Truth, within the printer's evaluation budget) with IsTrue(allWitnessed(code, found.prog.k, found.ws))
+   ```
+3. **Witnesses that are not a multiple apart**: `witnessed` uses `S(S(j))` instead of `S(j)`
+   (two spots p + 1 apart prove nothing about p). `witnessRulesOut` no longer checks:
+   ```
+   type error: cannot unify IsFalse(clashPair(dropN(w.a, code), w.m, S(j))) with IsFalse(witnessed(code, j, w))
+   ```
+4. **Compare a spot with itself**: `dropPeriods`'s base case drops nothing (`Z => xs`):
+   ```
+   type error: cannot unify IsTrue(printsFrom(k, ins, stepN(a, Z, k), dropN(S(k), xs))) with IsTrue(printsFrom(k, ins, stepN(a, Z, k), dropPeriods(Z, S(k), xs)))
+   ```
+5. **Assume the period** instead of proving it: `Refl` in place of `periodic(k, a)`:
+   ```
+   type error: cannot unify Id<Nat>[stepN(S(k), stepN(a, Z, k), k), stepN(S(k), stepN(a, Z, k), k)] with Id<Nat>[stepN(S(k), stepN(a, Z, k), k), stepN(a, Z, k)]
+   ```
+   The checker does not evaluate `stepN(S(k), …)` for an unknown k: the period is a theorem,
+   not a computation.
+6. **Witness off by one**: `(b - a) / p` without `- 1`. The far spot is one period too far.
+7. **Start the search at length 2**: no witness for length 1, so `allWitnessed` runs out.
+8. **Witnesses in the wrong order**: `reverse(ws)`. Each witness is checked against the wrong
+   length.
+9. **One length too few**: `allWitnessed` stops at length 2, never asking about length 1. The
+   induction in `witnessBelow` can't close the case it skipped:
+   ```
+   coverage error: empty switch: only an empty scrutinee type — `Never`, or a proposition with no constructor at these indices — makes zero arms exhaustive
+   ```
+10. **Let every spot overwrite its slot** (`if (f < 0 || true)`): the search never sees a clash,
+    accepts length 1, and `reprints` refuses it.
+11. **Point the witness at the wrong spot** (`a + 1`): the two spots it names need not clash,
+    and for some length they don't, so `allWitnessed` is false.
+
+**A compiler bug found on the way.** The variants were first saved as `6-witness-off-by-one.fab`
+and so on. Those failed with only `Invalid or unexpected token`. When a file defines a function
+whose name an imported module also uses (`tryLength`, here and in part 1), the compiler prefixes
+the local one with the file name, and `6-witness…$m$tryLength` is not a JavaScript identifier.
+`fable run` and the plain build fail; `--opt` works. Start such file names with a letter.
+
+## What is *not* proven in part 2
+
+- **The specification is part 1's** (`reprints`, `NoShorter`) and trusted in the same way, plus
+  one new line: that "removing all of the newlines" is `barcodeAcc` skipping `"\n"`.
+- **Nothing between the test and the specification.** That witnesses rule lengths out, including
+  the periodicity of the printer, is proven (section 8). Part 1's clash argument isn't used.
+- **The algorithm is checked, not proven**: a bug gives a refusal (variants 6–8, 10, 11).
+- **Parsing, the compiler and node** are trusted as in part 1, and all three ways of running
+  agree.

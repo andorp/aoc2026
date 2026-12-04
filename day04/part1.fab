@@ -45,7 +45,7 @@ import { stringSplit, trim, isEmptyStr } from "fable:string"
 import { showInt } from "fable:int"
 import { List, Cons, Nil, reverse, length, lengthNat } from "fable:list"
 import { Option, None, Some } from "fable:option"
-import { Nat, Z, S, natToInt, natLeq, natLt } from "fable:nat"
+import { Nat, Z, S, natLeq, natLt } from "fable:nat"
 import { Vec, VNil, VCons, fromList } from "fable:vec"
 import { arrayFill, arrayGetOr, arraySet, arrayToList } from "fable:array"
 import { IsTrue, IsFalse, Absurd, trivial, whenTrue } from "fable:prop"
@@ -70,8 +70,16 @@ data Spot { Seen(c : Color) | Smudged }
 // field that the type of `ins` names (a dependent record, as Day 3's Forest).
 data Program { MkProgram(k : Nat, ins : Vec<Color>[S(k)]) }
 
+// Helper: a `Nat` as an `Int`, with an accumulator. `fable:nat`'s
+// `natToInt` computes `1 + natToInt(p)`, which is not a tail call: it
+// overflows node's stack around 10,000 (part 2's long barcodes).
+function countNat(n : Nat, acc : Int) -> Int = switch n {
+  Z => acc;
+  S(p) => countNat(p, acc + 1);
+}
+
 // Challenge: "the printer charges money per instruction". The cost.
-function size(prog : Program) -> Int = natToInt(S(prog.k))
+function size(prog : Program) -> Int = countNat(S(prog.k), 0)
 
 // ---------------------------------------------------------------------------
 // 2. The printer, as the puzzle describes it
@@ -526,4 +534,6 @@ effect function main() -{IO}-> Unit {
 
 export { Color, R, O, Y, G, B, V, Spot, Seen, Smudged, Program, MkProgram, size, reprints, NoShorter,
          clashes, shorterAllClash, noShorter, Plan, Done, Next, planTotal, certify, fewest, fewestAll,
-         parseBarcodes }
+         parseBarcodes, spotOf, asProgram,
+         natEq, nextSlot, at, shows, printsFrom, differs,
+         andL, andR, contra, byCases, agree, natSound, ltOfLeNe }
