@@ -54,6 +54,12 @@ Split the program in two:
     Sequences whose steps must connect are an indexed path (Day 2's `Trip[from]`).
   - **Independent algorithm.** Write the algorithm differently from the specification, so the
     certificate isn't checking a helper against itself.
+  - **A fast algorithm, and a cheap check** (strategy step 5 in `CLAUDE.md`). Size the input,
+    estimate the obvious approach in operations, and if it doesn't fit well under a second, use
+    the competitive-programming technique that does. Then estimate the certificate the same way:
+    a check that is as slow as brute force defeats the purpose. Prefer verifying a witness or
+    local conditions over recomputing; if no cheap check exists, prove the property or certify
+    less and say so.
   - **What can't be proven:** facts about `<`/`>` on unknown `Int`s don't reduce. Check them at run
     time inside the certificate instead (Day 1 part 2's `strict`).
 
@@ -95,7 +101,10 @@ loop, `showInt` needs an import.
    lemma, a proven property, a proof-carrying variant). Where and how to report is in the local
    `/solve-day` command, not in this repository. **Never mention the upstream issues (numbers,
    links, tracker) in this repository**: describe the problem itself instead.
-5. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
+5. **Time it.** `scripts/run.sh <day> <part>` on the input: both bundles should finish well under a
+   second. If not, find whether the algorithm or the checker is the cost, and fix that (step 2).
+   Also try a larger input (the real one repeated or scaled) when part 2 is likely to scale it.
+6. **Break it on purpose.** Run three to five broken variants with `sed` into the scratchpad, for
    example: fake the proof with `trivial`, break a length invariant, read past the end of a vector,
    introduce a logic bug that the types can't see. Record the *real* error messages for the
    tutorial. If a variant gives a wrong answer silently, that is a gap: strengthen the certificate
@@ -105,7 +114,9 @@ loop, `showInt` needs an import.
 
 Follow the "Tutorial style" section of `CLAUDE.md`: the puzzle in one or two sentences, the plan,
 and today's one or two dependent-types ideas. Build up the code step by step and explain what each
-type guarantees. Then running it, "Try breaking it" with the real messages, and "What is *not*
+type guarantees. Teach the algorithm as well: the naive approach and why it is too slow (with
+numbers), the technique, its complexity, how it looks in FableScript, and what the certificate
+costs. Then running it, "Try breaking it" with the real messages, and "What is *not*
 proven", stated honestly.
 
 Every ```` ```fable ```` snippet must be a copy of the running code. Check it with a script: every
@@ -147,7 +158,8 @@ parameter. (Day 1's first draft also used placeholder entries of count 0, which 
 
 ### 4. Write, verify, break, document
 
-Repeat part 1's steps 3–5 for `part2.fab`:
+Repeat part 1's steps 3–5 for `part2.fab`. Part 2 often scales the problem (more steps, a bigger
+grid, a longer run): re-estimate the complexity of both the algorithm and the checker first.
 
 - The same file format, with its own `READING THE CHALLENGE (dayXX/part2.md)` block.
 - Run it on the example, the input (matching the reference), the edge cases, and broken variants.

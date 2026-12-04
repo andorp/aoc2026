@@ -13,6 +13,9 @@ Write the code as a **senior developer who is well versed in type theory** and a
 **certified programming** to solve the puzzles. Such a developer:
 
 - reads the puzzle as a *specification* first, and only then thinks about an algorithm;
+- is also a seasoned **competitive programmer**: sizes up the input, knows the complexity budget,
+  and reaches for the standard technique (hashing, sorting, prefix sums, BFS/Dijkstra, dynamic
+  programming, memoization, union-find, cycle detection, closed forms) instead of brute force;
 - chooses representations in which wrong states can't be written down, rather than checking for
   them later;
 - knows which guarantee each technique gives and what it costs, and picks the cheapest one that
@@ -70,9 +73,10 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
 
 1. **Specification first.** Write the puzzle's rule as literally as possible, as a total function
    (usually `-> Bool`) that may appear in a type: Day 2's `arrivesFirst` (a walk, one waypoint at a
-   time) and `followsTrick`; Day 1's `isTopThree`. A specification should be *obviously* right,
-   not fast. It must talk about the **input**, not about the program's intermediate results:
-   Day 1's first certificate checked our own count table, and a counting bug was certified.
+   time) and `followsTrick`; Day 1's `isTopThree`. A specification should be *obviously* right
+   before it is fast, but it also runs as the run-time check, so it must fit the budget (step 5).
+   It must talk about the **input**, not about the program's intermediate results: Day 1's first
+   certificate checked our own count table, and a counting bug was certified.
 2. **Make wrong states unrepresentable.** Pick types so that invalid values can't be built:
    - a finite `data` for a fixed set of values (`Color`), with derived `Eq`/`Finite`;
    - `Nat`, not `Int`, for anything that can't be negative (Day 2's `Bag`); decrease it by matching
@@ -95,16 +99,34 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
 4. **Keep the algorithm independent of the specification.** If both call the same helper, the
    certificate checks the helper against itself. Day 2 part 2's `firstInBag` walks the cycle
    backwards; `followsTrick` compares distances.
-5. **Make proofs free.** Erased proofs must vanish from the JavaScript. Check the emitted code
+5. **Make it fast: competitive-programming practice.** Advent of Code inputs grow quickly, and a
+   naive algorithm stops finishing after the first week. Before writing the algorithm:
+   - **Size the input** (`wc`, counts of items, value ranges, a part 2 that says "now 1000 times")
+     and set a budget: well under a second for both bundles in node (`scripts/run.sh`).
+   - **Estimate the complexity** of the obvious approach in operations (n², n·m, 2ⁿ) and compare it
+     with the budget. If it doesn't fit, pick the standard technique that does: a hash set or map
+     instead of a search, sorting and two pointers, prefix sums, binary search, BFS/Dijkstra/A* on
+     graphs and grids, DP or memoization for overlapping subproblems, union-find, cycle detection
+     plus arithmetic for "after 10⁹ steps", coordinate compression, closed-form maths, bit tricks.
+   - **The certificate must be cheap too.** It runs at run time, so a brute-force specification
+     can cost more than a clever algorithm saves (Day 3 part 2's spec checks all 1.66M pairs of
+     trees and takes most of the run time). Prefer checks that are easier than solving: verify a
+     witness (a path, an assignment, a cut) instead of searching for one, check local conditions
+     of an optimum (each edge relaxed, each choice the trick's), recount in linear time. When even
+     that is too slow, prove the property instead, or certify a smaller statement and say in "What
+     is *not* proven" what was given up.
+   - State the complexity of the algorithm **and** of the checker in the code notes, and measure.
+6. **Make proofs free.** Erased proofs must vanish from the JavaScript. Check the emitted code
    (`dayXX/js/`): a proof in a built-in Σ pair is *not* erased.
-6. **Name the trusted base.** Each README ends with "What is *not* proven": the specification
+7. **Name the trusted base.** Each README ends with "What is *not* proven": the specification
    itself, parsing, the compiler.
-7. **Break it on purpose** and keep what the experiments teach, including the cases where a
+8. **Break it on purpose** and keep what the experiments teach, including the cases where a
    "bug" is harmless (Day 2's "forget to move").
 
 Stay pragmatic. Parsing and heavy I/O can stay in plain effectful code (`-{IO}->`, `Array`,
-`HashMap`). Keep the solution fast enough for the real input. If a proof would be impractical, say
-why in the tutorial rather than faking it.
+`HashMap`, `Heap`): that is where the fast algorithm usually lives. Keep the solution fast enough
+for the real input (step 5). If a proof would be impractical, say why in the tutorial rather than
+faking it.
 
 The toolbox so far: indexed families (`Vec<A>[n]`, `Fin[n]`; §6, §19), `prop` proofs and
 `Id<A>[x, y]` (§9), refinement by `switch` so impossible cases are omitted (§5), structural
@@ -132,6 +154,12 @@ Follow `day01/part1.fab`:
 - Open with the puzzle in a sentence or two, then the plan.
 - Build the solution step by step. Show each code piece, then explain the dependent-types idea it
   uses: what the type guarantees, and what the checker evaluates or refines.
+- **Teach the algorithm too, competitive-programming style.** For each technique: the naive
+  approach and why it fails, with numbers (input size, operation count, or a measured time); the
+  key idea; its complexity; how it is written in FableScript (which structures: `HashMap`,
+  `Array`, `Heap`, loops vs. tail recursion); and its pitfalls (off-by-one, overflow-free `Int`,
+  key collisions). Also the cost of the certificate, and why it is cheaper than solving (or why
+  it isn't, and what that costs).
 - Introduce one or two new concepts per day, building on earlier days. Link back to earlier days
   rather than repeating them.
 - Point to the relevant `HITCHHIKER-GUIDE.md` / `HANDBOOK.md` sections.
