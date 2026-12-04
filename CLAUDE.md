@@ -88,7 +88,9 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
    1. *by construction*, from the types in step 2;
    2. *by computation at compile time*, when the domain is finite: split on every variable and
       let the checker evaluate (Day 2's `distCorrect`, `noTies`);
-   3. *by proof*, with lemmas, structural recursion and `Id`, when it is worth the effort;
+   3. *by proof*, with lemmas, structural recursion and `Id`, when it is worth the effort.
+      A good split: run a cheap test, and prove once that it implies the literal statement
+      (Day 4: a clash for every shorter length proves `NoShorter`, "no shorter program works");
    4. *by a run-time certificate*: a **certifying algorithm**. The answer is a proof-carrying
       value, `data Answer(input) { MkAnswer(x, erased ok : IsTrue(spec(input, x))) }`, and
       `whenTrue` produces the proof. A bug then gives a refusal, never a wrong number. Put the
@@ -269,6 +271,25 @@ Follow `day01/part1.fab`:
   printer program in Day 4 (`data Program { MkProgram(k : Nat, ins : Vec<Color>[S(k)]) }`) makes
   "zero instructions" unwritable. Build one from a list with `VCons(c, fromList(rest))` and
   `k = lengthNat(rest)`: the types line up with no proof.
+- **Proving with `IsTrue`** (Day 4's section 4): `Bool` has no constructors, so
+  `switch x { true => … }` is `` coverage error: `true` is not a constructor ``. Split with
+  `if (x)` on a `Bool` *variable* (it refines the goal per branch), and close an `IsTrue(false)`
+  hypothesis with `switch p { }`. Write small lemmas over variables (`andL`, `andR`, `orFalse`,
+  `contra`, `byCases`) and call them with the real expressions. Soundness of a derived `eq` is a
+  proof by computation (`colorSound`, 36 cases with or-patterns).
+- A universally quantified claim is a Π type into `Prop`:
+  `function NoShorter(code, k) -> Prop = (j : Nat, …, ins : Vec<Color>[S(j)]) -> IsFalse(…)`. A
+  proof is an `erased function` returning a lambda. It can be an `erased` field of a `data`.
+- Prefer representations that make the proof structural: Day 4 replaced `d % q === 0` on `Int`
+  with the printer's own `Nat` counter, and "the same instruction" became `natEq(t, s)`.
+- **Checker problem (0.48.0):** after a `switch` refines a hypothesis to `IsTrue(true && y)`, it is
+  not accepted as `IsTrue(y)` (it is accepted without the `switch`), and the error prints the
+  *unrefined* type. `fable query goal` on a hole shows the refined one. Workaround: split the
+  `&&` with `andL`/`andR` before the `switch` (Day 4's `noClash`/`noClashAt`).
+- A list of certified values: an inductive family indexed by the input list,
+  `data Plan[codes] { Done -> Plan[Nil] | Next<code, rest>(prog, erased …, more : Plan[rest]) -> Plan[Cons(code, rest)] }`.
+  Build it with one recursive call per element and the `whenTrue` checks in a helper, on the way
+  back: recursing from inside `whenTrue` callbacks overflowed `fable run`'s stack at 4,000 elements.
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

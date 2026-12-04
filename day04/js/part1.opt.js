@@ -40,8 +40,9 @@ const Smudged = { tag: "Smudged" };
 const Program = "Program";
 const MkProgram = (k, ins) => ({ tag: "MkProgram", k, ins });
 
-const Reprint = (codes) => "Reprint";
-const MkReprint = (progs) => ({ tag: "MkReprint", progs });
+const Plan = (codes) => "Plan";
+const Done = { tag: "Done" };
+const Next = (prog, more) => ({ tag: "Next", prog, more });
 
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
@@ -241,28 +242,6 @@ function fromList($p0) {
   }
 }
 
-function toList($p0) {
-  let $h = undefined;
-  let $t = undefined;
-  while (true) {
-    let xs = $p0;
-    let $v = xs;
-    switch ($v.tag) {
-      case "VNil": { let $b = Nil; if ($t === undefined) {
-  return $b;
-} else {
-  $t.tail = $b;
-  return $h;
-} }
-      default: { let h = $v.head; let t = $v.tail; let $n = Cons(h, undefined); if ($t === undefined) {
-  $h = $n;
-} else {
-  $t.tail = $n;
-} $t = $n; $p0 = t; continue; }
-    }
-  }
-}
-
 function arrayFill(n, x) {
   const a = [];
   {
@@ -376,49 +355,46 @@ function size(prog) {
   return natToInt(S(prog.k));
 }
 
-function printFrom($p0, $p1, $p2) {
-  let $h = undefined;
-  let $t = undefined;
+function natEq($p0, $p1) {
   while (true) {
-    let ins = $p0;
-    let left = $p1;
-    let n = $p2;
-    let $v = n;
+    let a = $p0;
+    let b = $p1;
+    let $v = a;
     switch ($v.tag) {
-      case "Z": { let $b = Nil; if ($t === undefined) {
-  return $b;
-} else {
-  $t.tail = $b;
-  return $h;
+      case "Z": { let $v1 = b; switch ($v1.tag) {
+  case "Z": { return true; }
+  default: return false;
 } }
-      default: { let m = $v.pred; let $v1 = left; switch ($v1.tag) {
-  case "Nil": { let $v2 = ins; {
-  let c = $v2.head;
-  let more = $v2.tail;
-  let $n = Cons(c, undefined);
-  if ($t === undefined) {
-    $h = $n;
-  } else {
-    $t.tail = $n;
-  }
-  $t = $n;
-  $p0 = ins;
-  $p1 = toList(more);
-  $p2 = m;
-  continue;
-} }
-  default: { let c = $v1.head; let more = $v1.tail; let $n = Cons(c, undefined); if ($t === undefined) {
-  $h = $n;
-} else {
-  $t.tail = $n;
-} $t = $n; $p0 = ins; $p1 = more; $p2 = m; continue; }
+      default: { let p = $v.pred; let $v1 = b; switch ($v1.tag) {
+  case "Z": { return false; }
+  default: { let q = $v1.pred; $p0 = p; $p1 = q; continue; }
 } }
     }
   }
 }
 
-function printed(prog, n) {
-  return printFrom(prog.ins, Nil, n);
+function nextSlot(s, k) {
+  return natEq(s, k) ? Z : S(s);
+}
+
+function at($p0, $p1) {
+  while (true) {
+    let ins = $p0;
+    let s = $p1;
+    let $v = ins;
+    {
+      let c = $v.head;
+      let more = $v.tail;
+      let $v1 = s;
+      switch ($v1.tag) {
+        case "Z": { return c; }
+        default: { let t = $v1.pred; let $v2 = more; switch ($v2.tag) {
+  case "VNil": { return c; }
+  default: { $p0 = more; $p1 = t; continue; }
+} }
+      }
+    }
+  }
 }
 
 function shows(spot, c) {
@@ -429,32 +405,34 @@ function shows(spot, c) {
   }
 }
 
-function fits($p0, $p1) {
+function printsFrom($p0, $p1, $p2, $p3) {
   while (true) {
-    let code = $p0;
-    let out = $p1;
+    let k = $p0;
+    let ins = $p1;
+    let s = $p2;
+    let code = $p3;
     let $v = code;
     switch ($v.tag) {
-      case "Nil": { let $v1 = out; switch ($v1.tag) {
-  case "Nil": { return true; }
-  default: return false;
-} }
-      default: { let spot = $v.head; let rest = $v.tail; let $v1 = out; switch ($v1.tag) {
-  case "Nil": { return false; }
-  default: { let c = $v1.head; let more = $v1.tail; if (shows(spot, c)) {
-  $p0 = rest;
-  $p1 = more;
+      case "Nil": { return true; }
+      default: { let spot = $v.head; let rest = $v.tail; if (shows(spot, at(ins, s))) {
+  $p0 = k;
+  $p1 = ins;
+  $p2 = nextSlot(s, k);
+  $p3 = rest;
   continue;
 } else {
   return false;
-} }
 } }
     }
   }
 }
 
 function reprints(prog, code) {
-  return fits(code, printed(prog, lengthNat(code)));
+  return printsFrom(prog.k, prog.ins, Z, code);
+}
+
+function NoShorter(code, k) {
+  return "(j : Nat, IsTrue(natLt(j, k)), ins : Vec<Color>(S(j))) -> IsFalse(reprints(MkProgram(j, ins), code))";
 }
 
 function differs(c, spot) {
@@ -465,47 +443,55 @@ function differs(c, spot) {
   }
 }
 
-function clashFrom($p0, $p1, $p2, $p3) {
+function slotClash($p0, $p1, $p2, $p3, $p4) {
   while (true) {
     let c = $p0;
-    let rest = $p1;
-    let d = $p2;
-    let q = $p3;
+    let s = $p1;
+    let rest = $p2;
+    let t = $p3;
+    let k = $p4;
     let $v = rest;
     switch ($v.tag) {
       case "Nil": { return false; }
-      default: { let spot = $v.head; let more = $v.tail; if ((q === 0n ? 0n : d % q) === 0n && differs(c, spot)) {
+      default: { let spot = $v.head; let more = $v.tail; if (natEq(t, s) && differs(c, spot)) {
   return true;
 } else {
   $p0 = c;
-  $p1 = more;
-  $p2 = d + 1n;
-  $p3 = q;
+  $p1 = s;
+  $p2 = more;
+  $p3 = nextSlot(t, k);
+  $p4 = k;
   continue;
 } }
     }
   }
 }
 
-function clashes($p0, $p1) {
+function clashesFrom($p0, $p1, $p2) {
   while (true) {
     let code = $p0;
-    let q = $p1;
+    let t = $p1;
+    let k = $p2;
     let $v = code;
     switch ($v.tag) {
       case "Nil": { return false; }
       default: { let spot = $v.head; let rest = $v.tail; let $v1 = spot; switch ($v1.tag) {
-  case "Seen": { let c = $v1.c; if (clashFrom(c, rest, 1n, q)) {
+  case "Seen": { let c = $v1.c; if (slotClash(c, t, rest, nextSlot(t, k), k)) {
   return true;
 } else {
   $p0 = rest;
-  $p1 = q;
+  $p1 = nextSlot(t, k);
+  $p2 = k;
   continue;
 } }
-  default: { $p0 = rest; $p1 = q; continue; }
+  default: { $p0 = rest; $p1 = nextSlot(t, k); $p2 = k; continue; }
 } }
     }
   }
+}
+
+function clashes(code, k) {
+  return clashesFrom(code, Z, k);
 }
 
 function shorterAllClash($p0, $p1) {
@@ -515,7 +501,7 @@ function shorterAllClash($p0, $p1) {
     let $v = k;
     switch ($v.tag) {
       case "Z": { return true; }
-      default: { let j = $v.pred; if (clashes(code, natToInt(k))) {
+      default: { let j = $v.pred; if (clashesFrom(code, Z, j)) {
   $p0 = code;
   $p1 = j;
   continue;
@@ -524,50 +510,6 @@ function shorterAllClash($p0, $p1) {
 } }
     }
   }
-}
-
-function isFewest(code, prog) {
-  return reprints(prog, code) && shorterAllClash(code, prog.k);
-}
-
-function allFewest($p0, $p1) {
-  while (true) {
-    let codes = $p0;
-    let progs = $p1;
-    let $v = codes;
-    switch ($v.tag) {
-      case "Nil": { let $v1 = progs; switch ($v1.tag) {
-  case "Nil": { return true; }
-  default: return false;
-} }
-      default: { let code = $v.head; let rest = $v.tail; let $v1 = progs; switch ($v1.tag) {
-  case "Nil": { return false; }
-  default: { let prog = $v1.head; let more = $v1.tail; if (isFewest(code, prog)) {
-  $p0 = rest;
-  $p1 = more;
-  continue;
-} else {
-  return false;
-} }
-} }
-    }
-  }
-}
-
-function totalFrom($p0, $p1) {
-  while (true) {
-    let progs = $p0;
-    let acc = $p1;
-    let $v = progs;
-    switch ($v.tag) {
-      case "Nil": { return acc; }
-      default: { let prog = $v.head; let rest = $v.tail; $p0 = rest; $p1 = acc + natToInt(S(prog.k)); continue; }
-    }
-  }
-}
-
-function total(progs) {
-  return totalFrom(progs, 0n);
 }
 
 function tryLength(spots, p) {
@@ -749,8 +691,38 @@ function parseBarcodes(txt) {
   return BigInt(body.length) === 0n ? Some(Nil) : barcodesAcc(stringSplit(body, "\n"), Nil);
 }
 
-function answer(codes, progs) {
-  return whenTrue(allFewest(codes, progs), (ok) => Some(MkReprint(progs)), None);
+function planTotal($p0, $p1) {
+  while (true) {
+    let plan = $p0;
+    let acc = $p1;
+    let $v = plan;
+    switch ($v.tag) {
+      case "Done": { return acc; }
+      default: { let prog = $v.prog; let more = $v.more; $p0 = more; $p1 = acc + natToInt(S(prog.k)); continue; }
+    }
+  }
+}
+
+function certify(codes, progs) {
+  const $s = codes;
+  switch ($s.tag) {
+    case "Nil": { const $s$1 = progs; switch ($s$1.tag) {
+  case "Nil": { return Some(Done); }
+  default: return None;
+} }
+    default: { let code = $s.head; let rest = $s.tail; const $s$1 = progs; switch ($s$1.tag) {
+  case "Nil": { return None; }
+  default: return certifyNext(code, rest, $s$1.head, certify(rest, $s$1.tail));
+} }
+  }
+}
+
+function certifyNext(code, rest, prog, tail) {
+  const $s = tail;
+  switch ($s.tag) {
+    case "None": { return None; }
+    default: return whenTrue(reprints(prog, code), (prints) => whenTrue(shorterAllClash(code, prog.k), (clash) => Some(Next(prog, $s.value)), None), None);
+  }
 }
 
 function main() {
@@ -772,9 +744,9 @@ function main() {
   const $sw = fewestAll(codes);
   switch ($sw.tag) {
     case "Some": { let progs = $sw.value; {
-  const $sw = answer(codes, progs);
+  const $sw = certify(codes, progs);
   switch ($sw.tag) {
-    case "Some": { let r = $sw.value; return showInt(totalFrom(r.progs, 0n)); }
+    case "Some": { let plan = $sw.value; return showInt(planTotal(plan, 0n)); }
     default: return "no certified answer";
   }
 } }

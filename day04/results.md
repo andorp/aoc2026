@@ -7,7 +7,7 @@ Each case runs three ways: `fable run` (the reference), the plain build `js/part
 
 ## part1.fab
 
-`js/part1.js`: 3093 lines, `js/part1.opt.js`: 788 lines.
+`js/part1.js`: 3106 lines, `js/part1.opt.js`: 760 lines.
 
 | case | `fable run` | `node js/part1.js` | `node js/part1.opt.js` |
 |---|---|---|---|
