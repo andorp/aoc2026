@@ -360,16 +360,19 @@ the check would be a factor p cheaper, and the proof much harder (section 4).
 
 The proof itself costs nothing at run time: it is erased.
 
-Both bundles run the input in 64–68 ms, of which node's start-up is about 29. On generated
+Both bundles run the input in 60–65 ms, of which node's start-up is about 29. On generated
 inputs, with 60% smudges and random periods, all checked against Python:
 
 | barcodes | length | first version (`Int` `%`, clash trusted) | now (`Nat`, clash proven) |
 |---|---|---|---|
-| 3,983 | 2–8 (the input) | 62 ms | 64 ms |
-| 4,000 | 16 | 109 ms | 115 ms |
-| 4,000 | 32 | 225 ms | 247 ms |
-| 4,000 | 64 | 567 ms | 1,061 ms |
-| 1,000 | 128 | 553 ms | 1,557 ms |
+| 3,983 | 2–8 (the input) | 62 ms | 60 ms |
+| 4,000 | 16 | 109 ms | 104 ms |
+| 4,000 | 32 | 225 ms | 248 ms |
+| 4,000 | 64 | 567 ms | 1,033 ms |
+| 1,000 | 128 | 553 ms | 1,510 ms |
+
+The number of barcodes scales linearly: the input repeated 10 times (39,830 barcodes) takes
+219 ms, and 100 times 2.2 s.
 
 The unary numbers start to show at length 64. If part 2 brings long barcodes, the counter is the
 first thing to change: for example a countdown to the next restart (O(1) per step), compared with
@@ -401,28 +404,58 @@ function planTotal<codes : List<List<Spot>>>(plan : Plan[codes], acc : Int) -> I
 }
 ```
 
-Building the plan runs the two checks per barcode, and `noShorter` turns the second one into the
+Adding one barcode runs the two checks, and `noShorter` turns the second one into the
 proposition:
 
 ```fable
-function certifyNext(code : List<Spot>, rest : List<List<Spot>>, prog : Program, tail : Option<Plan[rest]>) -> Option<Plan[Cons(code, rest)]> =
-  switch tail {
-    None => None;
-    Some(plan) => whenTrue(reprints(prog, code),
-      (prints) => whenTrue(shorterAllClash(code, prog.k),
-        (clash) => Some(Next(prog, prints, noShorter(code, prog.k, clash), plan)),
-        None),
-      None);
+function certifyOne<done : List<List<Spot>>>(code : List<Spot>, prog : Program, plan : Plan[done]) -> Option<Plan[Cons(code, done)]> =
+  whenTrue(reprints(prog, code),
+    (prints) => whenTrue(shorterAllClash(code, prog.k),
+      (clash) => Some(Next(prog, prints, noShorter(code, prog.k, clash), plan)),
+      None),
+    None)
+```
+
+**Building it without a deep stack.** `Next` goes in front of the plan for the barcodes *after*
+it, so the natural recursion checks the last barcode first, on the way back from one call per
+barcode. That is fine for 3,983 barcodes in node, but the input repeated three times overflowed
+the stack, in `fable run` and in both bundles (`Maximum call stack size exceeded`). (A first
+attempt recursed from inside the `whenTrue` callbacks, several frames per barcode, and `fable run`
+overflowed even on the input.)
+
+The fix is a tail call over the reversed list. The plan's index then says which barcodes it covers
+so far, `revOnto(back, done)`, and that is exactly what the definition of `revOnto` computes one
+step later, so each step type-checks without a lemma:
+
+```fable
+function certifyBack<done : List<List<Spot>>>(back : List<List<Spot>>, progs : List<Program>, plan : Plan[done]) -> Option<Plan[revOnto(back, done)]> =
+  switch back {
+    Nil => switch progs { Nil => Some(plan); Cons(p, rest) => None; };
+    Cons(code, rest) => switch progs {
+      Nil => None;
+      Cons(prog, more) => switch certifyOne(code, prog, plan) {
+        None => None;
+        Some(next) => certifyBack(rest, more, next);
+      };
+    };
   }
 ```
 
-`certify` recurses over the barcodes, one call per barcode, and calls `certifyNext` on the way
-back. An earlier version recursed from *inside* the `whenTrue` callbacks: several stack frames
-per barcode, and `fable run` stopped at `Maximum call stack size exceeded` on the 3,983 barcodes.
+At the end we hold a `Plan[revOnto(revOnto(codes, Nil), Nil)]` and want a `Plan[codes]`. A
+four-line induction, `revRev`, proves the two lists equal, and `castPlan` uses the proof: a
+`switch` on `Refl` makes the two indices one. One catch: `castPlan` runs, so its proof can't be
+`erased` (`` quantity error: `same` is erased (0 runtime uses) but is used 1 time ``), and the
+library's transports (`substInt`, `substBool`, …) are erased functions. So `revRev` is an ordinary
+function: one more loop over the list, returning `Refl`. Dropping a barcode on the way
+(`certifyBack(rest, more, plan)` instead of `next`) is a type error:
+
+```
+type error: cannot unify Option<Plan[revOnto<List<Spot>>(rest, done)]> with Option<Plan[revOnto<List<Spot>>(Cons<List<Spot>>(code, rest), done)]>
+```
 
 In the JavaScript, the proofs are gone: `const Next = (prog, more) => ({ tag: "Next", prog,
-more });`, and no `noShorter`, `colorSound` or `natSound` is emitted. `printsFrom`, `slotClash`
-and `clashesFrom` are `while (true)` loops.
+more });`, and no `noShorter`, `colorSound` or `natSound` is emitted. `printsFrom`, `slotClash`,
+`clashesFrom`, `revOnto`, `revRev` and `certifyBack` are `while (true)` loops.
 
 ## Running it
 
@@ -477,10 +510,11 @@ Cheating, and bugs in the clash test, are refused by the checker:
    ```
 9. **Check one length too few** (`S(j) => shorterAllClash(code, j);`, dropping `clashes(code, j)`):
    `clashBelow` no longer finds a clash for `j = k − 1`, and is refused.
+10. **Skip a barcode** while building the plan (section 6): a type error, from the index.
 
 And one in the specification, which no certificate can catch:
 
-10. **A printer that never restarts** (`nextSlot` returns `S(s)` always; `at` past the end gives
+11. **A printer that never restarts** (`nextSlot` returns `S(s)` always; `at` past the end gives
     the last instruction). The proof still goes through, since it is about whatever the printer
     does. The answers are refused anyway, but only because the algorithm, written independently,
     disagrees with this printer.
@@ -489,7 +523,7 @@ And one in the specification, which no certificate can catch:
 
 - **The specification is trusted**: that `printsFrom` with its counter is the puzzle's printer,
   that `shows` is "matching the known colors", that `NoShorter` and `Plan` say "fewest, for each
-  barcode", and that `planTotal` adds them up. Variant 10 is what a mistake there looks like.
+  barcode", and that `planTotal` adds them up. Variant 11 is what a mistake there looks like.
   Everything else about the minimum is proven: the clash test is a means, not a promise.
 - **Parsing is trusted**, beyond refusing unknown characters and empty lines.
 - **The compiler and node** are trusted to run what the checker accepted, and the checker to be

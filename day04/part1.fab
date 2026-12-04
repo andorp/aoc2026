@@ -453,29 +453,61 @@ function planTotal<codes : List<List<Spot>>>(plan : Plan[codes], acc : Int) -> I
   Next(prog, prints, fewest, more) => planTotal(more, acc + size(prog));
 }
 
-// Check the programs the algorithm found, barcode by barcode. A bug in the
-// algorithm gives `None`. The recursion is one call per barcode; the checks
-// happen on the way back, in `certifyNext`.
-function certify(codes : List<List<Spot>>, progs : List<Program>) -> Option<Plan[codes]> = switch codes {
-  Nil => switch progs { Nil => Some(Done); Cons(p, rest) => None; };
-  Cons(code, rest) => switch progs {
-    Nil => None;
-    Cons(prog, more) => certifyNext(code, rest, prog, certify(rest, more));
-  };
-}
-
 // Helper: one barcode. The run-time checks are `reprints` and
 // `shorterAllClash`; `noShorter` turns the second into the proposition the
-// plan needs.
-function certifyNext(code : List<Spot>, rest : List<List<Spot>>, prog : Program, tail : Option<Plan[rest]>) -> Option<Plan[Cons(code, rest)]> =
-  switch tail {
-    None => None;
-    Some(plan) => whenTrue(reprints(prog, code),
-      (prints) => whenTrue(shorterAllClash(code, prog.k),
-        (clash) => Some(Next(prog, prints, noShorter(code, prog.k, clash), plan)),
-        None),
-      None);
+// plan needs. A bug in the algorithm gives `None`.
+function certifyOne<done : List<List<Spot>>>(code : List<Spot>, prog : Program, plan : Plan[done]) -> Option<Plan[Cons(code, done)]> =
+  whenTrue(reprints(prog, code),
+    (prints) => whenTrue(shorterAllClash(code, prog.k),
+      (clash) => Some(Next(prog, prints, noShorter(code, prog.k, clash), plan)),
+      None),
+    None)
+
+// Helper: reverse `xs` onto `ys`. Its own definition, so the lemma below
+// can follow it step by step.
+function revOnto<A>(xs : List<A>, ys : List<A>) -> List<A> = switch xs {
+  Nil => ys;
+  Cons(x, rest) => revOnto(rest, Cons(x, ys));
+}
+
+// Reversing twice gives the list back: `revOnto(revOnto(xs, ys), Nil)` is
+// `revOnto(ys, xs)`, by induction on `xs` (each step is the definition).
+// Not `erased`: `castPlan` matches on it at run time, and FableScript has
+// no transport along an erased equality for a run-time value. It costs one
+// loop over the list, and returns `Refl`.
+function revRev<A>(xs : List<A>, ys : List<A>) -> Id<List<A>>[revOnto(revOnto(xs, ys), Nil), revOnto(ys, xs)] =
+  switch xs {
+    Nil => Refl;
+    Cons(x, rest) => revRev(rest, Cons(x, ys));
   }
+
+// A plan is built back to front: `Next` goes in front of the plan for the
+// barcodes after it. So walk the barcodes reversed, in a tail call (a loop
+// in the JavaScript: no stack growth, however many barcodes). The index
+// says which barcodes the plan covers so far: `revOnto(back, done)`.
+function certifyBack<done : List<List<Spot>>>(back : List<List<Spot>>, progs : List<Program>, plan : Plan[done]) -> Option<Plan[revOnto(back, done)]> =
+  switch back {
+    Nil => switch progs { Nil => Some(plan); Cons(p, rest) => None; };
+    Cons(code, rest) => switch progs {
+      Nil => None;
+      Cons(prog, more) => switch certifyOne(code, prog, plan) {
+        None => None;
+        Some(next) => certifyBack(rest, more, next);
+      };
+    };
+  }
+
+// Helper: a plan for one list is a plan for an equal list.
+function castPlan<a : List<List<Spot>>, b : List<List<Spot>>>(same : Id<List<List<Spot>>>[a, b], plan : Plan[a]) -> Plan[b] =
+  switch same { Refl => plan; }
+
+function castOption<a : List<List<Spot>>, b : List<List<Spot>>>(same : Id<List<List<Spot>>>[a, b], found : Option<Plan[a]>) -> Option<Plan[b]> =
+  switch found { None => None; Some(plan) => Some(castPlan(same, plan)); }
+
+// Check the programs the algorithm found, barcode by barcode. Reversed
+// twice: `revRev` says the result is a plan for `codes` itself.
+function certify(codes : List<List<Spot>>, progs : List<Program>) -> Option<Plan[codes]> =
+  castOption(revRev(codes, Nil), certifyBack(revOnto(codes, Nil), revOnto(progs, Nil), Done))
 
 effect function main() -{IO}-> Unit {
   const path = switch args()! { Cons(p, rest) => p; Nil => "day04/input"; };

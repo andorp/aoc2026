@@ -3039,36 +3039,75 @@ function planTotal($p0, $p1) {
   }
 }
 
-function certify(codes, progs) {
-  {
-    const $sw = codes;
-    switch ($sw.tag) {
-      case "Nil": { {
-  const $sw = progs;
-  switch ($sw.tag) {
-    case "Nil": { return Some(Done); }
-    default: return None;
+function certifyOne(code, prog, plan) {
+  return whenTrue(reprints(prog, code), (prints) => whenTrue(shorterAllClash(code, prog.k), (clash) => Some(Next(prog, plan)), None), None);
+}
+
+function revOnto($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let ys = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return ys; }
+      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = Cons(x, ys); continue; }
+    }
   }
+}
+
+function revRev($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let ys = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return Refl; }
+      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = Cons(x, ys); continue; }
+    }
+  }
+}
+
+function certifyBack($p0, $p1, $p2) {
+  while (true) {
+    let back = $p0;
+    let progs = $p1;
+    let plan = $p2;
+    let $v = back;
+    switch ($v.tag) {
+      case "Nil": { let $v1 = progs; switch ($v1.tag) {
+  case "Nil": { return Some(plan); }
+  default: return None;
 } }
-      default: { let code = $sw.head; let rest = $sw.tail; {
-  const $sw = progs;
-  switch ($sw.tag) {
-    case "Nil": { return None; }
-    default: { let prog = $sw.head; let more = $sw.tail; return certifyNext(code, rest, prog, certify(rest, more)); }
-  }
+      default: { let code = $v.head; let rest = $v.tail; let $v1 = progs; switch ($v1.tag) {
+  case "Nil": { return None; }
+  default: { let prog = $v1.head; let more = $v1.tail; let $v2 = certifyOne(code, prog, plan); switch ($v2.tag) {
+  case "None": { return None; }
+  default: { let next = $v2.value; $p0 = rest; $p1 = more; $p2 = next; continue; }
+} }
 } }
     }
   }
 }
 
-function certifyNext(code, rest, prog, tail) {
+function castPlan(same, plan) {
   {
-    const $sw = tail;
+    const $sw = same;
+    return plan;
+  }
+}
+
+function castOption(same, found) {
+  {
+    const $sw = found;
     switch ($sw.tag) {
       case "None": { return None; }
-      default: { let plan = $sw.value; return whenTrue(reprints(prog, code), (prints) => whenTrue(shorterAllClash(code, prog.k), (clash) => Some(Next(prog, plan)), None), None); }
+      default: { let plan = $sw.value; return Some(castPlan(same, plan)); }
     }
   }
+}
+
+function certify(codes, progs) {
+  return castOption(revRev(codes, Nil), certifyBack(revOnto(codes, Nil), revOnto(progs, Nil), Done));
 }
 
 function main() {

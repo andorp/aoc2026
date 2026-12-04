@@ -288,8 +288,13 @@ Follow `day01/part1.fab`:
   `&&` with `andL`/`andR` before the `switch` (Day 4's `noClash`/`noClashAt`).
 - A list of certified values: an inductive family indexed by the input list,
   `data Plan[codes] { Done -> Plan[Nil] | Next<code, rest>(prog, erased …, more : Plan[rest]) -> Plan[Cons(code, rest)] }`.
-  Build it with one recursive call per element and the `whenTrue` checks in a helper, on the way
-  back: recursing from inside `whenTrue` callbacks overflowed `fable run`'s stack at 4,000 elements.
+  Build it back to front in a **tail call** over the reversed list, indexed by
+  `revOnto(back, done)` (Day 4's `certifyBack`), then cast with a reverse-twice lemma. Plain
+  recursion overflowed node's stack at ~12,000 elements, and recursing inside `whenTrue` callbacks
+  overflowed `fable run` at 4,000.
+- A run-time value can't be transported along an **erased** `Id` (`` quantity error: `same` is
+  erased (0 runtime uses) but is used 1 time ``), and the library's `substInt`/`substBool` are
+  erased. Make the equality lemma an ordinary function (Day 4's `revRev`: a loop returning `Refl`).
 - `lower` is a reserved builtin name: a binder `lower` is
   `` type error: `lower` is a reserved builtin name and cannot be redefined ``.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every

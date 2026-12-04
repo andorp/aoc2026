@@ -25,6 +25,8 @@ const Cons = (head, tail) => ({ tag: "Cons", head, tail });
 const VNil = { tag: "VNil" };
 const VCons = (head, tail) => ({ tag: "VCons", head, tail });
 
+const Refl = { tag: "Refl" };
+
 const Color = "Color";
 const R = { tag: "R" };
 const O = { tag: "O" };
@@ -703,26 +705,66 @@ function planTotal($p0, $p1) {
   }
 }
 
-function certify(codes, progs) {
-  const $s = codes;
-  switch ($s.tag) {
-    case "Nil": { const $s$1 = progs; switch ($s$1.tag) {
-  case "Nil": { return Some(Done); }
-  default: return None;
-} }
-    default: { let code = $s.head; let rest = $s.tail; const $s$1 = progs; switch ($s$1.tag) {
-  case "Nil": { return None; }
-  default: return certifyNext(code, rest, $s$1.head, certify(rest, $s$1.tail));
-} }
+function certifyOne(code, prog, plan) {
+  return whenTrue(reprints(prog, code), (prints) => whenTrue(shorterAllClash(code, prog.k), (clash) => Some(Next(prog, plan)), None), None);
+}
+
+function revOnto($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let ys = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return ys; }
+      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = Cons(x, ys); continue; }
+    }
   }
 }
 
-function certifyNext(code, rest, prog, tail) {
-  const $s = tail;
+function revRev($p0, $p1) {
+  while (true) {
+    let xs = $p0;
+    let ys = $p1;
+    let $v = xs;
+    switch ($v.tag) {
+      case "Nil": { return Refl; }
+      default: { let x = $v.head; let rest = $v.tail; $p0 = rest; $p1 = Cons(x, ys); continue; }
+    }
+  }
+}
+
+function certifyBack($p0, $p1, $p2) {
+  while (true) {
+    let back = $p0;
+    let progs = $p1;
+    let plan = $p2;
+    let $v = back;
+    switch ($v.tag) {
+      case "Nil": { let $v1 = progs; switch ($v1.tag) {
+  case "Nil": { return Some(plan); }
+  default: return None;
+} }
+      default: { let code = $v.head; let rest = $v.tail; let $v1 = progs; switch ($v1.tag) {
+  case "Nil": { return None; }
+  default: { let prog = $v1.head; let more = $v1.tail; let $v2 = certifyOne(code, prog, plan); switch ($v2.tag) {
+  case "None": { return None; }
+  default: { let next = $v2.value; $p0 = rest; $p1 = more; $p2 = next; continue; }
+} }
+} }
+    }
+  }
+}
+
+function castOption(same, found) {
+  const $s = found;
   switch ($s.tag) {
     case "None": { return None; }
-    default: return whenTrue(reprints(prog, code), (prints) => whenTrue(shorterAllClash(code, prog.k), (clash) => Some(Next(prog, $s.value)), None), None);
+    default: return Some($s.value);
   }
+}
+
+function certify(codes, progs) {
+  return castOption(revRev(codes, Nil), certifyBack(revOnto(codes, Nil), revOnto(progs, Nil), Done));
 }
 
 function main() {
