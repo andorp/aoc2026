@@ -35,9 +35,12 @@ Split the program in two:
     a `Nat` index (`const Three : Nat = S(S(S(Z)))`, `function Board() -> Type`). Use `Nat`, not
     `Int`: only `Nat` lets the checker refute impossible cases. With a `Nat` index, `head`/`tail`
     are total.
-  - **The answer as a certified function.** Write the puzzle's question as a `Bool` check on the
-    result (`isTopThree(ids, b)`). Make the answer function require
-    `erased ok : IsTrue(check(...))`, and produce the proof with `whenTrue(check, (ok) => …, None)`.
+  - **The answer as a certified value.** Write the puzzle's question as a `Bool` check on the
+    result (`isTopThree(ids, b)`). Make the answer a datatype indexed by the input that holds the
+    result and an erased proof, `data TopThree(ids : List<Int>) { MkTopThree(board : Board(),
+    erased ok : IsTrue(isTopThree(ids, board))) }`, and build it with
+    `whenTrue(check, (ok) => Some(MkTopThree(ids, b, ok)), None)`. Don't return a bare `Int` from a
+    function that only takes the proof as a parameter: its body is unchecked (`n + 1` compiles).
     The algorithm itself can stay unproven: a bug in it gives a refusal (`None`), never a wrong
     number. This is a **certifying algorithm**.
   - **State the check about the input, not about intermediate results.** Day 1's first certificate

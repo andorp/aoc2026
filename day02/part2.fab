@@ -175,28 +175,37 @@ function rearrange(program : List<Color>) -> List<Color> = rearrangeAcc(R, bagOf
 // 4. The certified answer
 // ---------------------------------------------------------------------------
 
-// Challenge: "Starting at a red waypoint, what distance would the rearranged
-// program cause the robot to travel?" Only callable with a proof that `out`
-// is `program` rearranged with the trick, starting at red. The distance itself
-// is part 1's `travel`, whose legs are proven and chained. The proof is erased.
-function longest(program : List<Color>, out : List<Color>,
-                 erased ok : IsTrue(followsTrick(R, bagOf(program), out))) -> Int = travel(out)
+// Challenge: "rearranged" with the trick, "Starting at a red waypoint". The
+// result is not a bare distance: it is a route for THIS program, together with
+// the proof that it is the program rearranged by the trick. The proof is
+// erased, so at run time a `Rearranged` is just its route, and a route can
+// only be put in one with the proof for that very route:
+// `MkRearranged(program, program, ok)` doesn't type-check.
+data Rearranged(program : List<Color>) {
+  MkRearranged(out : List<Color>, erased ok : IsTrue(followsTrick(R, bagOf(program), out)))
+}
 
-// Rearrange, check, and only on success measure. A bug in `rearrange` gives
-// `None`, never a wrong number.
-function answer(program : List<Color>) -> Option<Int> {
+// Rearrange, check, and only on success release the route. A bug in
+// `rearrange` gives `None`, never a wrong number.
+function answer(program : List<Color>) -> Option<Rearranged(program)> {
   const out = rearrange(program);
-  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(longest(program, out, ok)), None);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(MkRearranged(program, out, ok)), None);
+}
+
+// Challenge: "what distance would the rearranged program cause the robot to
+// travel?" Part 1's `travel`, whose legs are proven and chained, on the
+// certified route.
+function shown(program : List<Color>, r : Option<Rearranged(program)>) -> String = switch r {
+  Some(route) => strcat(showInt(travel(route.out)),
+    strcat(" (part 1, not rearranged: ", strcat(showInt(travel(program)), ")")));
+  None => "no certified answer";
 }
 
 effect function main() -{IO}-> Unit {
   const path = switch args()! { Cons(p, rest) => p; Nil => "day02/input"; };
   const txt = switch readText(path)! { Some(t) => t; None => ""; };
   print(switch parseProgram(txt) {
-    Some(program) => switch answer(program) {
-      Some(d) => strcat(showInt(d), strcat(" (part 1, not rearranged: ", strcat(showInt(travel(program)), ")")));
-      None => "no certified answer";
-    };
+    Some(program) => shown(program, answer(program));
     None => "the program contains a character that is not a color";
   });
 }

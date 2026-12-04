@@ -36,7 +36,7 @@ import { Nat } from "fable:nat"
 import { Vec, VNil, VCons } from "fable:vec"
 import { IsTrue, whenTrue } from "fable:prop"
 import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, showBoard } from "./part1.fab"
+         occurrences, counted, differentIds, onPodium, product, showBoard } from "./part1.fab"
 
 // ---------------------------------------------------------------------------
 // 1. Ranking, generic over the order
@@ -121,29 +121,33 @@ function isBestThree(better : (Int, Int) -> Bool, ids : List<Int>, b : Board()) 
       && differentIds(b) && strict && beaten;
 }
 
-// Challenge: "What do you get if you multiply together the three IDs which
-// appear least often?" The proof `ok` names the order too: a proof for `more`
-// cannot be used where one for `fewer` is required.
-function podiumProduct(better : (Int, Int) -> Bool, ids : List<Int>, b : Board(),
-                       erased ok : IsTrue(isBestThree(better, ids, b))) -> Int =
-  first(b).id * second(b).id * third(b).id
+// Challenge: "the three IDs which appear least often". As in part 1, the
+// result is a board that carries its proof, and the proof names the order
+// too: a `BestThree(more, ids)` is a different type from a
+// `BestThree(fewer, ids)`. The proof is erased.
+data BestThree(better : (Int, Int) -> Bool, ids : List<Int>) {
+  MkBestThree(board : Board(), erased ok : IsTrue(isBestThree(better, ids, board)))
+}
 
 // Rank the counted entries, check against the specification on the ID list,
-// and only on success multiply.
-function answer(better : (Int, Int) -> Bool, ids : List<Int>, es : List<Entry>) -> Option<Int> =
+// and only on success release the board.
+function answer(better : (Int, Int) -> Bool, ids : List<Int>, es : List<Entry>) -> Option<BestThree(better, ids)> =
   switch rank(better, es) {
     None => None;
-    Some(b) => whenTrue(isBestThree(better, ids, b), (ok) => Some(podiumProduct(better, ids, b, ok)), None);
+    Some(b) => whenTrue(isBestThree(better, ids, b), (ok) => Some(MkBestThree(better, ids, b, ok)), None);
   }
 
 // ---------------------------------------------------------------------------
 // 3. Running it
 // ---------------------------------------------------------------------------
 
-function showAnswer(r : Option<Int>) -> String = switch r {
-  Some(n) => showInt(n);
-  None => "no certified answer";
-}
+// Challenge: "What do you get if you multiply together the three IDs". The
+// product is part 1's, of a certified board.
+function showAnswer(better : (Int, Int) -> Bool, ids : List<Int>, r : Option<BestThree(better, ids)>) -> String =
+  switch r {
+    Some(best) => showInt(product(best.board));
+    None => "no certified answer";
+  }
 
 // Prints the part 2 board and answer, then part 1's answer computed by the
 // same generic code with `more`, as a cross-check against part1.fab.
@@ -155,8 +159,8 @@ effect function main() -{IO}-> Unit {
     Some(ids) => {
       const es = countIds(ids)!;
       showBoard(rank(fewer, es))!;   // for the example: "the three least common IDs are 45, 78, and 55"
-      print(showAnswer(answer(fewer, ids, es)));
-      print(strcat("(part 1 via the same code: ", strcat(showAnswer(answer(more, ids, es)), ")")));
+      print(showAnswer(fewer, ids, answer(fewer, ids, es)));
+      print(strcat("(part 1 via the same code: ", strcat(showAnswer(more, ids, answer(more, ids, es)), ")")));
       return {};
     }
   }

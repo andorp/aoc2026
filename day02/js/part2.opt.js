@@ -38,6 +38,8 @@ const MkBag = (r, o, y, g, b, v) => ({ tag: "MkBag", r, o, y, g, b, v });
 
 const MkPick = (color, left) => ({ tag: "MkPick", color, left });
 
+const MkRearranged = (out) => ({ tag: "MkRearranged", out });
+
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
 function showInt(n) {
@@ -459,7 +461,15 @@ function rearrange(program) {
 
 function answer(program) {
   const out = rearrange(program);
-  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(travel(out)), None);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(MkRearranged(out)), None);
+}
+
+function shown(program, r) {
+  const $s = r;
+  switch ($s.tag) {
+    case "Some": { return showInt(travel($s.value.out)) + (" (part 1, not rearranged: " + (showInt(travel(program)) + ")")); }
+    default: return "no certified answer";
+  }
 }
 
 function part2$m$main() {
@@ -475,11 +485,9 @@ function part2$m$main() {
     default: return "";
   }
 }))(readText(path));
-  ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($tc) => (((program) => ((($sw) => {
-  switch ($sw.tag) {
-    case "Some": { let d = $sw.value; return showInt(d) + (" (part 1, not rearranged: " + (showInt(travel(program)) + ")")); }
-    default: return "no certified answer";
+  {
+    const $v = (((program) => shown(program, answer(program))))(parseProgram(txt).value);
+    console.log(typeof $v === "bigint" ? $v.toString() : $v);
   }
-}))(answer(program))))($tc.value)))(parseProgram(txt)));
 }
 part2$m$main();

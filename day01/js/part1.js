@@ -55,6 +55,9 @@ const Truth = "Truth";
 const Entry = "Entry";
 const MkEntry = (id, count) => ({ tag: "MkEntry", id, count });
 
+const TopThree = (ids) => "TopThree";
+const MkTopThree = (board) => ({ tag: "MkTopThree", board });
+
 const Eq = (A) => "{ eq : (A, A) -> Bool }";
 
 const Ord = (A) => "{ cmp : (A, A) -> Int }";
@@ -62,6 +65,8 @@ const Ord = (A) => "{ cmp : (A, A) -> Int }";
 const Show = (A) => "{ show : (A) -> String }";
 
 const Append = (L) => "{ append : (L, L) -> L }";
+
+const ToString = (A) => "{ toString : (A) -> String }";
 
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
@@ -82,6 +87,12 @@ const Bool$whas$wEq = { eq: (x, y) => x ? y : !y };
 const Bool$whas$wOrd = { cmp: (x, y) => x ? y ? 0n : 1n : y ? 0n - 1n : 0n };
 
 const Bool$whas$wShow = { show: (b) => b ? "true" : "false" };
+
+const String$whas$wToString = { toString: (s) => s };
+
+const Int$whas$wToString = { toString: (x) => showInt(x) };
+
+const Bool$whas$wToString = { toString: (b) => b ? "true" : "false" };
 
 function showInt(n) {
   return n < 0n ? "-" + showIntGo(0n - n, 0n - n) : showIntGo(n, n);
@@ -407,6 +418,8 @@ function natToInt(n) {
     }
   }
 }
+
+const Nat$whas$wToString = { toString: (n) => showInt(natToInt(n)) };
 
 function intToNat($p0) {
   let $h = undefined;
@@ -1034,7 +1047,7 @@ function sum(xs) {
   return fable$nlist$m$foldl((a, b) => a + b, 0n, xs);
 }
 
-function product(xs) {
+function fable$nlist$m$product(xs) {
   return fable$nlist$m$foldl((a, b) => a * b, 1n, xs);
 }
 
@@ -1699,6 +1712,22 @@ function lcm(a, b) {
   return a === 0n || b === 0n ? 0n : abs(idiv(a * b, gcd(a, b)));
 }
 
+function min(a, b) {
+  return b < a ? b : a;
+}
+
+function max(a, b) {
+  return a < b ? b : a;
+}
+
+function emod(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) + abs(d) : ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d);
+}
+
+function ediv(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? d < 0n ? ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) + 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) - 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d);
+}
+
 function pow(base, k) {
   return k <= 0n ? 1n : base * pow(base, k - 1n);
 }
@@ -1866,6 +1895,14 @@ function Fin$l$u$r$whas$wShow(n) {
 }
 
 function Fin$l$u$r$whas$wShow$m$show(n, x) {
+  return String(finToInt(x));
+}
+
+function Fin$l$u$r$whas$wToString(n) {
+  return { toString: (x) => Fin$l$u$r$whas$wToString$m$toString(n, x) };
+}
+
+function Fin$l$u$r$whas$wToString$m$toString(n, x) {
   return String(finToInt(x));
 }
 
@@ -2638,7 +2675,7 @@ function isTopThree(ids, b) {
   return counted(ids, first(b)) && counted(ids, second(b)) && counted(ids, third(b)) && differentIds(b) && beaten;
 }
 
-function podiumProduct(ids, b) {
+function part1$m$product(b) {
   return first(b).id * second(b).id * third(b).id;
 }
 
@@ -2647,7 +2684,7 @@ function answer(ids, es) {
     const $sw = rank(es);
     switch ($sw.tag) {
       case "None": { return None; }
-      default: { let b = $sw.value; return whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b)), None); }
+      default: { let b = $sw.value; return whenTrue(isTopThree(ids, b), (ok) => Some(MkTopThree(b)), None); }
     }
   }
 }
@@ -2706,7 +2743,7 @@ function main() {
         showBoard(rank(es));
         ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
   switch ($sw.tag) {
-    case "Some": { let n = $sw.value; return showInt(n); }
+    case "Some": { let top = $sw.value; return showInt(part1$m$product(top.board)); }
     default: return "no certified answer: there is no unique top three";
   }
 }))(answer(ids, es)));

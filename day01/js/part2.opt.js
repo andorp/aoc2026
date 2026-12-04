@@ -29,6 +29,8 @@ const KeyInt = { tag: "KeyInt" };
 
 const MkEntry = (id, count) => ({ tag: "MkEntry", id, count });
 
+const MkBestThree = (board) => ({ tag: "MkBestThree", board });
+
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
 function showInt(n) {
@@ -359,6 +361,10 @@ function onPodium(x, b) {
   return x === b.head.id || x === b.tail.head.id || x === b.tail.tail.head.id;
 }
 
+function part1$m$product(b) {
+  return b.head.id * b.tail.head.id * b.tail.tail.head.id;
+}
+
 function showBoard(r) {
   {
     const $s = r;
@@ -494,22 +500,18 @@ function isBestThree(better, ids, b) {
   return counted(ids, b.head) && counted(ids, b.tail.head) && counted(ids, b.tail.tail.head) && differentIds(b) && strict && beaten;
 }
 
-function part2$m$podiumProduct(better, ids, b) {
-  return b.head.id * b.tail.head.id * b.tail.tail.head.id;
-}
-
 function part2$m$answer(better, ids, es) {
   const $s = part2$m$rank(better, es);
   switch ($s.tag) {
     case "None": { return None; }
-    default: { let b = $s.value; return whenTrue(isBestThree(better, ids, b), (ok) => Some(part2$m$podiumProduct(better, ids, b)), None); }
+    default: { let b = $s.value; return whenTrue(isBestThree(better, ids, b), (ok) => Some(MkBestThree(b)), None); }
   }
 }
 
-function showAnswer(r) {
+function showAnswer(better, ids, r) {
   const $s = r;
   switch ($s.tag) {
-    case "Some": { return showInt($s.value); }
+    case "Some": { return showInt(part1$m$product($s.value.board)); }
     default: return "no certified answer";
   }
 }
@@ -538,11 +540,11 @@ function part2$m$main() {
         const es = countIds(ids);
         showBoard(part2$m$rank(fewer, es));
         {
-          const $v = showAnswer(part2$m$answer(fewer, ids, es));
+          const $v = showAnswer(fewer, ids, part2$m$answer(fewer, ids, es));
           console.log(typeof $v === "bigint" ? $v.toString() : $v);
         }
         {
-          const $v = "(part 1 via the same code: " + (showAnswer(part2$m$answer(more, ids, es)) + ")");
+          const $v = "(part 1 via the same code: " + (showAnswer(more, ids, part2$m$answer(more, ids, es)) + ")");
           console.log(typeof $v === "bigint" ? $v.toString() : $v);
         }
         return {};

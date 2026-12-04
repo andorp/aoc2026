@@ -490,24 +490,41 @@ is structural. Note that `firstInBag` never compares distances. It relies on "th
 next-best", which is a different argument from the specification's `dist` comparison. If both
 used the same helper, the certificate would only check the helper against itself.
 
-The answer can only be computed with a proof that `out` follows the trick for *this* program:
+The certified result is the route, together with the proof that it follows the trick for *this*
+program. As in Day 3, the proof sits in the result, not only in a parameter: the program is a value
+parameter of the type, and the proof an erased field whose type mentions both.
 
 ```fable
-function longest(program : List<Color>, out : List<Color>,
-                 erased ok : IsTrue(followsTrick(R, bagOf(program), out))) -> Int = travel(out)
-```
-
-```fable
-function answer(program : List<Color>) -> Option<Int> {
-  const out = rearrange(program);
-  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(longest(program, out, ok)), None);
+data Rearranged(program : List<Color>) {
+  MkRearranged(out : List<Color>, erased ok : IsTrue(followsTrick(R, bagOf(program), out)))
 }
 ```
 
-`whenTrue` (Day 1) runs the check, and only if it is `true` hands over the proof `ok`. In the
-optimized JavaScript, `longest` disappears entirely: `answer` becomes
-`whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(travel(out)), None)`. `followsTrick`,
-`rearrangeAcc`, `bagOfAcc` and `firstInBag` all become `while (true)` loops, and a
+```fable
+function answer(program : List<Color>) -> Option<Rearranged(program)> {
+  const out = rearrange(program);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(MkRearranged(program, out, ok)), None);
+}
+```
+
+`whenTrue` (Day 1) runs the check, and only if it is `true` hands over the proof `ok`. The
+distance is then part 1's `travel` (proven legs, chained by `Trip`) of the certified route:
+
+```fable
+  Some(route) => strcat(showInt(travel(route.out)),
+```
+
+An earlier version had `answer` return `Option<Int>`, through a function
+`longest(program, out, erased ok : IsTrue(…)) -> Int = travel(out)`. The proof was demanded, but
+nothing tied the `Int` that came out to it: `longest`'s body could have been `travel(out) + 1`, and
+`answer` could have been `Some(6097)`. Now the second is
+`type error: cannot unify Int with Rearranged(program)`, and the only `Int` printed is `travel`
+of a route that carries its proof.
+
+In the JavaScript the proof is gone: `MkRearranged = (out) => ({ tag: "MkRearranged", out })`, and
+the optimized `answer` is
+`whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(MkRearranged(out)), None)`.
+`followsTrick`, `rearrangeAcc`, `bagOfAcc` and `firstInBag` all become `while (true)` loops, and a
 200,000-letter program runs in both builds.
 
 ## Running part 2
@@ -533,15 +550,17 @@ bug: `cases/not-a-color` crashes the optimized build there too.
    ```
    type error: cannot unify Truth with IsTrue(followsTrick(R, bagOf(program), rearrange(program)))
    ```
-5. **Use a proof about another program**, `longest(program, program, ok)`:
+5. **Use a proof about another route**, `MkRearranged(program, program, ok)`:
    ```
    type error: cannot unify IsTrue(followsTrick(R, bagOf(program), rearrange(program)))
      with IsTrue(followsTrick(R, bagOf(program), program))
    ```
    The proof is about `out`, and only about `out`.
-6. **Make a count negative**, `set(bag, c, -1)`: `cannot unify Int with Nat` (section 8).
-7. **Forget the empty case** in `followsTrick`: `missing case Z` (section 9).
-8. **Forget to move** (`rearrangeAcc(pos, …)` instead of `rearrangeAcc(p.color, …)`): this one prints
+6. **Skip the certificate**, `return Some(6097);` in `answer`:
+   `type error: cannot unify Int with Rearranged(program)`. A bare number is not an answer.
+7. **Make a count negative**, `set(bag, c, -1)`: `cannot unify Int with Nat` (section 8).
+8. **Forget the empty case** in `followsTrick`: `missing case Z` (section 9).
+9. **Forget to move** (`rearrangeAcc(pos, …)` instead of `rearrangeAcc(p.color, …)`): this one prints
    the right answer, 32 and 6097, and the certificate *accepts* it. That's not a gap: the output is
    identical. The trick always uses up the colors in the reverse order of the pattern, starting
    from red (r, v, b, g, y, o), so the choice never depends on where the robot stands. The
@@ -556,5 +575,5 @@ bug: `cases/not-a-color` crashes the optimized build there too.
 - **We certify the trick, not the maximum.** The puzzle asks for the distance of the *greedy*
   program, so that is what `followsTrick` states. Whether a different order could travel even
   further is a different question, and nothing here answers it.
-- `noTies` shows the trick's choice is unique, but it is a separate fact: `longest` doesn't use
-  it.
+- `noTies` shows the trick's choice is unique, but it is a separate fact: `Rearranged` doesn't
+  use it.

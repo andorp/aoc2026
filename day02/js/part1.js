@@ -61,6 +61,8 @@ const Show = (A) => "{ show : (A) -> String }";
 
 const Append = (L) => "{ append : (L, L) -> L }";
 
+const ToString = (A) => "{ toString : (A) -> String }";
+
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
 const String$whas$wOrd = { cmp: strCmp };
@@ -80,6 +82,12 @@ const Bool$whas$wEq = { eq: (x, y) => x ? y : !y };
 const Bool$whas$wOrd = { cmp: (x, y) => x ? y ? 0n : 1n : y ? 0n - 1n : 0n };
 
 const Bool$whas$wShow = { show: (b) => b ? "true" : "false" };
+
+const String$whas$wToString = { toString: (s) => s };
+
+const Int$whas$wToString = { toString: (x) => showInt(x) };
+
+const Bool$whas$wToString = { toString: (b) => b ? "true" : "false" };
 
 function showInt(n) {
   return n < 0n ? "-" + showIntGo(0n - n, 0n - n) : showIntGo(n, n);
@@ -405,6 +413,8 @@ function natToInt(n) {
     }
   }
 }
+
+const Nat$whas$wToString = { toString: (n) => showInt(natToInt(n)) };
 
 function intToNat($p0) {
   let $h = undefined;
@@ -1695,6 +1705,22 @@ function gcdGo($p0, $p1, $p2) {
 
 function lcm(a, b) {
   return a === 0n || b === 0n ? 0n : abs(idiv(a * b, gcd(a, b)));
+}
+
+function min(a, b) {
+  return b < a ? b : a;
+}
+
+function max(a, b) {
+  return a < b ? b : a;
+}
+
+function emod(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) + abs(d) : ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d);
+}
+
+function ediv(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? d < 0n ? ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) + 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) - 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d);
 }
 
 function pow(base, k) {

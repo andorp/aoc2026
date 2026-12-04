@@ -203,22 +203,28 @@ function isTopThree(ids : List<Int>, b : Board()) -> Bool {
       && differentIds(b) && beaten;
 }
 
-// Challenge: "What do you get if you multiply together the three IDs which
-// appear most often?" This is the answer, and its signature says WHICH three
-// IDs: it can only be called with a proof `ok` that `b` passes `isTopThree`
-// for these very `ids`. The proof is erased: it costs nothing at runtime.
-function podiumProduct(ids : List<Int>, b : Board(), erased ok : IsTrue(isTopThree(ids, b))) -> Int =
-  first(b).id * second(b).id * third(b).id
+// Challenge: "the three IDs which appear most often". The result is not a
+// bare number: it is a board for THIS list, together with the proof that it
+// is the top three. The list is a parameter of the type and the proof an
+// erased field, so at run time a `TopThree` is just its board. A board can
+// only be put in one by whoever holds the proof for that very board and list:
+// `MkTopThree(ids, otherBoard, ok)` doesn't type-check.
+data TopThree(ids : List<Int>) { MkTopThree(board : Board(), erased ok : IsTrue(isTopThree(ids, board))) }
+
+// Challenge: "What do you get if you multiply together the three IDs". This
+// is part of the specification too: the answer is, by definition, this
+// product of a certified podium.
+function product(b : Board()) -> Int = first(b).id * second(b).id * third(b).id
 
 // Putting it together: rank the counted entries, check the result against the
-// challenge's definition on the ID list, and only on success compute the
-// product. `whenTrue` is the one place a proof is produced: it runs the check
+// challenge's definition on the ID list, and only on success release the
+// board. `whenTrue` is the one place a proof is produced: it runs the check
 // and passes the proof to the continuation only on success. Otherwise there is
 // no answer (`None`), which is better than a wrong one. The count table `es`
 // is only a hint for finding the board; the proof is about `ids`.
-function answer(ids : List<Int>, es : List<Entry>) -> Option<Int> = switch rank(es) {
+function answer(ids : List<Int>, es : List<Entry>) -> Option<TopThree(ids)> = switch rank(es) {
   None => None;
-  Some(b) => whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b, ok)), None);
+  Some(b) => whenTrue(isTopThree(ids, b), (ok) => Some(MkTopThree(ids, b, ok)), None);
 }
 
 // ---------------------------------------------------------------------------
@@ -248,7 +254,7 @@ effect function main() -{IO}-> Unit {
       const es = countIds(ids)!;
       showBoard(rank(es))!;
       print(switch answer(ids, es) {
-        Some(n) => showInt(n);
+        Some(top) => showInt(product(top.board));
         None => "no certified answer: there is no unique top three";
       });
       return {};
@@ -258,4 +264,4 @@ effect function main() -{IO}-> Unit {
 
 // Shared with part 2 (day01/part2.fab).
 export { Entry, MkEntry, Three, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, showBoard }
+         occurrences, counted, differentIds, onPodium, product, showBoard }

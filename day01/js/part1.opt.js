@@ -31,6 +31,8 @@ const KeyInt = { tag: "KeyInt" };
 const Entry = "Entry";
 const MkEntry = (id, count) => ({ tag: "MkEntry", id, count });
 
+const MkTopThree = (board) => ({ tag: "MkTopThree", board });
+
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
 function showInt(n) {
@@ -507,7 +509,7 @@ function isTopThree(ids, b) {
   return counted(ids, b.head) && counted(ids, b.tail.head) && counted(ids, b.tail.tail.head) && differentIds(b) && beaten;
 }
 
-function podiumProduct(ids, b) {
+function part1$m$product(b) {
   return b.head.id * b.tail.head.id * b.tail.tail.head.id;
 }
 
@@ -515,7 +517,7 @@ function answer(ids, es) {
   const $s = rank(es);
   switch ($s.tag) {
     case "None": { return None; }
-    default: { let b = $s.value; return whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b)), None); }
+    default: { let b = $s.value; return whenTrue(isTopThree(ids, b), (ok) => Some(MkTopThree(b)), None); }
   }
 }
 
@@ -576,7 +578,7 @@ function main() {
         showBoard(rank(es));
         ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
   switch ($sw.tag) {
-    case "Some": { let n = $sw.value; return showInt(n); }
+    case "Some": { let top = $sw.value; return showInt(part1$m$product(top.board)); }
     default: return "no certified answer: there is no unique top three";
   }
 }))(answer(ids, es)));

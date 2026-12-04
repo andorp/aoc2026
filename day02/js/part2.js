@@ -59,6 +59,9 @@ const MkBag = (r, o, y, g, b, v) => ({ tag: "MkBag", r, o, y, g, b, v });
 const Pick = "Pick";
 const MkPick = (color, left) => ({ tag: "MkPick", color, left });
 
+const Rearranged = (program) => "Rearranged";
+const MkRearranged = (out) => ({ tag: "MkRearranged", out });
+
 const Eq = (A) => "{ eq : (A, A) -> Bool }";
 
 const Ord = (A) => "{ cmp : (A, A) -> Int }";
@@ -66,6 +69,8 @@ const Ord = (A) => "{ cmp : (A, A) -> Int }";
 const Show = (A) => "{ show : (A) -> String }";
 
 const Append = (L) => "{ append : (L, L) -> L }";
+
+const ToString = (A) => "{ toString : (A) -> String }";
 
 const String$whas$wEq = { eq: ($x0, $x1) => $x0 === $x1 };
 
@@ -86,6 +91,12 @@ const Bool$whas$wEq = { eq: (x, y) => x ? y : !y };
 const Bool$whas$wOrd = { cmp: (x, y) => x ? y ? 0n : 1n : y ? 0n - 1n : 0n };
 
 const Bool$whas$wShow = { show: (b) => b ? "true" : "false" };
+
+const String$whas$wToString = { toString: (s) => s };
+
+const Int$whas$wToString = { toString: (x) => showInt(x) };
+
+const Bool$whas$wToString = { toString: (b) => b ? "true" : "false" };
 
 function showInt(n) {
   return n < 0n ? "-" + showIntGo(0n - n, 0n - n) : showIntGo(n, n);
@@ -411,6 +422,8 @@ function natToInt(n) {
     }
   }
 }
+
+const Nat$whas$wToString = { toString: (n) => showInt(natToInt(n)) };
 
 function intToNat($p0) {
   let $h = undefined;
@@ -1703,6 +1716,22 @@ function lcm(a, b) {
   return a === 0n || b === 0n ? 0n : abs(idiv(a * b, gcd(a, b)));
 }
 
+function min(a, b) {
+  return b < a ? b : a;
+}
+
+function max(a, b) {
+  return a < b ? b : a;
+}
+
+function emod(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) + abs(d) : ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d);
+}
+
+function ediv(a, d) {
+  return ((($a, $b) => $b === 0n ? 0n : $a % $b))(a, d) < 0n ? d < 0n ? ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) + 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d) - 1n : ((($a, $b) => $b === 0n ? 0n : $a / $b))(a, d);
+}
+
 function pow(base, k) {
   return k <= 0n ? 1n : base * pow(base, k - 1n);
 }
@@ -2736,13 +2765,19 @@ function rearrange(program) {
   return rearrangeAcc(R, bagOf(program), program, Nil);
 }
 
-function longest(program, out) {
-  return travel(out);
-}
-
 function answer(program) {
   const out = rearrange(program);
-  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(longest(program, out)), None);
+  return whenTrue(followsTrick(R, bagOf(program), out), (ok) => Some(MkRearranged(out)), None);
+}
+
+function shown(program, r) {
+  {
+    const $sw = r;
+    switch ($sw.tag) {
+      case "Some": { let route = $sw.value; return showInt(travel(route.out)) + (" (part 1, not rearranged: " + (showInt(travel(program)) + ")")); }
+      default: return "no certified answer";
+    }
+  }
 }
 
 function part2$m$main() {
@@ -2760,13 +2795,7 @@ function part2$m$main() {
 }))(readText(path));
   ((($v) => console.log(typeof $v === "bigint" ? $v.toString() : $v)))(((($sw) => {
   switch ($sw.tag) {
-    case "Some": { let program = $sw.value; {
-  const $sw = answer(program);
-  switch ($sw.tag) {
-    case "Some": { let d = $sw.value; return showInt(d) + (" (part 1, not rearranged: " + (showInt(travel(program)) + ")")); }
-    default: return "no certified answer";
-  }
-} }
+    case "Some": { let program = $sw.value; return shown(program, answer(program)); }
     default: return "the program contains a character that is not a color";
   }
 }))(parseProgram(txt)));

@@ -246,14 +246,8 @@ The specification is meant to be *obviously* right, not fast: `beaten` counts ag
 ID in the list, about 2,033 × 2,033 ≈ 4 million steps on the input. As JavaScript that takes
 about 50 ms. The fast `HashMap` count is still what finds the board.
 
-Now make that statement a **precondition in the type** of the function that computes the answer:
-
-```fable
-function podiumProduct(ids : List<Int>, b : Board(), erased ok : IsTrue(isTopThree(ids, b))) -> Int =
-  first(b).id * second(b).id * third(b).id
-```
-
-`IsTrue` (from `fable:prop`) turns a `Bool` into a proposition:
+Now make the answer a value that **carries** that statement. `IsTrue` (from `fable:prop`) turns a
+`Bool` into a proposition:
 
 ```fable
 function IsTrue(b : Bool) -> Prop { return b ? Truth : Absurd; }
@@ -261,20 +255,41 @@ function IsTrue(b : Bool) -> Prop { return b ? Truth : Absurd; }
 
 `Truth` has one proof, `trivial`, and `Absurd` has none. So a value of type
 `IsTrue(isTopThree(ids, b))` can exist only if the check evaluates to `true` *for these particular
-`ids` and `b`*. The type of `ok` mentions the *values* of the earlier parameters. That is the
-dependent function type at work (§7). The parameter is `erased` (§23), so the proof is removed
-from the emitted code and costs nothing at runtime.
+`ids` and `b`*. We pair the board with such a proof in a datatype:
 
-How do we get such a proof? `podiumProduct(ids, b, trivial)` doesn't type-check, because `ids` is
-a variable and the checker can't evaluate the check to `true`. The only way is to run the check and
+```fable
+data TopThree(ids : List<Int>) { MkTopThree(board : Board(), erased ok : IsTrue(isTopThree(ids, board))) }
+```
+
+`TopThree(ids)` is "a top three of *this* list". The list is a **value parameter** of the type,
+and the type of the field `ok` mentions both it and the earlier field `board`: a dependent record
+(§11). The field is `erased` (§23), so the proof is removed from the emitted code and costs nothing
+at runtime: in `js/part1.js`, `MkTopThree = (board) => ({ tag: "MkTopThree", board })`.
+
+The product is the last sentence of the puzzle, so it belongs to the specification too:
+
+```fable
+function product(b : Board()) -> Int = first(b).id * second(b).id * third(b).id
+```
+
+How do we get a proof? `MkTopThree(ids, b, trivial)` doesn't type-check, because `ids` is a
+variable and the checker can't evaluate the check to `true`. The only way is to run the check and
 keep its outcome, and `whenTrue` does that:
 
 ```fable
-function answer(ids : List<Int>, es : List<Entry>) -> Option<Int> = switch rank(es) {
+function answer(ids : List<Int>, es : List<Entry>) -> Option<TopThree(ids)> = switch rank(es) {
   None => None;
-  Some(b) => whenTrue(isTopThree(ids, b), (ok) => Some(podiumProduct(ids, b, ok)), None);
+  Some(b) => whenTrue(isTopThree(ids, b), (ok) => Some(MkTopThree(ids, b, ok)), None);
 }
 ```
+
+`main` prints `product(top.board)` for `Some(top)`. Why not let `answer` return the number? An
+earlier version did: `answer` returned `Option<Int>`, through a function
+`podiumProduct(ids, b, erased ok : IsTrue(isTopThree(ids, b))) -> Int`. The proof was demanded as a
+*parameter*, but nothing tied the `Int` that came out to it: `answer` could have been `Some(42)`
+and it would have compiled. With the proof in the *result*, the type `Option<TopThree(ids)>` says
+what was checked, and `Some(186276)` is
+`type error: cannot unify Int with TopThree(ids)`. (Day 3 found this gap the hard way.)
 
 Inside `whenTrue` the condition is a `Bool` *variable*. Branching on it refines `IsTrue(b)` to
 `Truth` in the `true` branch, and that is where `trivial` is passed to our continuation. The proof
@@ -307,12 +322,12 @@ under `fable run` and both JavaScript builds.
 The messages below are the real ones from fable 0.48.0.
 
 1. **Fake the proof.** In `answer`, replace the `whenTrue` call with
-   `Some(podiumProduct(ids, b, trivial))`:
+   `Some(MkTopThree(ids, b, trivial))` (and import `trivial`):
    ```
    type error: cannot unify Truth with IsTrue(isTopThree(ids, b))
    ```
    The checker can't run `isTopThree` on an unknown list, so it can't reduce the goal to `Truth`.
-2. **A proof about another list.** Pass `Nil` instead of `ids` to `podiumProduct`:
+2. **A proof about another list.** Pass `Nil` instead of `ids` to `MkTopThree`:
    ```
    type error: cannot unify IsTrue(isTopThree(ids, b)) with IsTrue(isTopThree(Nil<Int>, b))
    ```
@@ -385,7 +400,7 @@ specification). Part 2 makes the order a **parameter**, so the same code answers
 
 ```fable
 import { Entry, MkEntry, Board, parseIds, countIds, first, second, third,
-         occurrences, counted, differentIds, onPodium, showBoard } from "./part1.fab"
+         occurrences, counted, differentIds, onPodium, product, showBoard } from "./part1.fab"
 ```
 
 `first`, `second` and `third` are still the total readers from part 1. They work on any `Board()`,
@@ -480,17 +495,18 @@ the list", rather than "every other count is below the floor". There is one new 
 beat every real ID. We tested it: let `countIds` add an entry `MkEntry(99, 0)`. With `counted`, the
 answer is `no certified answer`. Without it, the example printed a certified `245025`.
 
-The proof now names the order:
+The certified board now names the order, as a second value parameter:
 
 ```fable
-function podiumProduct(better : (Int, Int) -> Bool, ids : List<Int>, b : Board(),
-                       erased ok : IsTrue(isBestThree(better, ids, b))) -> Int =
-  first(b).id * second(b).id * third(b).id
+data BestThree(better : (Int, Int) -> Bool, ids : List<Int>) {
+  MkBestThree(board : Board(), erased ok : IsTrue(isBestThree(better, ids, board)))
+}
 ```
 
 `ok`'s type mentions the *function* `better`. A proof that `b` is the top three by `more` is a
 different type from a proof that it is the top three by `fewer`, and one can't be passed where the
-other is expected (see "Try breaking it" below).
+other is expected (see "Try breaking it" below). `showAnswer` prints part 1's `product` of the
+certified board.
 
 ## The `strict` condition, and what we can't prove
 
@@ -540,7 +556,7 @@ The messages below are the real ones from fable 0.48.0.
    type error: cannot unify Vec<Entry>[S(S(Z))] with Board() (that is, Vec<Entry>[S(S(S(Z)))], …)
    ```
 4. **Check by one order, answer by another.** In `answer`, test `isBestThree(more, ids, b)` but
-   call `podiumProduct(better, ids, b, ok)`:
+   build `MkBestThree(better, ids, b, ok)`:
    ```
    type error: cannot unify IsTrue(isBestThree(more, ids, b)) with IsTrue(isBestThree(better, ids, b))
    ```

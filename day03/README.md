@@ -322,7 +322,7 @@ So the type of `answer` says what it returns, not only what it checks. To put a 
 `AlignedCount(forest)`, you need the proof for *that* number: `MkAlignedCount(forest, n + 1, ok)`
 is a type error (variant 6 below).
 
-Our first version followed Day 1 more closely, with a gate function:
+Our first version used the form Days 1 and 2 had at the time, a gate function:
 
 ```
 function certified(forest : Forest, n : Int, erased ok : IsTrue(n === squares(forest))) -> Int = n
@@ -330,10 +330,11 @@ function certified(forest : Forest, n : Int, erased ok : IsTrue(n === squares(fo
 
 It demands the proof, but its result is a plain `Int`, and nothing ties that `Int` to the proof.
 A body of `n + 1` compiles. We found this while breaking part 2, where the program then printed a
-"certified" 1104 instead of 1103. Day 1's `podiumProduct` and Day 2's `longest` have the same
-shape, though there the gate function *computes* the answer (a product, a distance), so its body
-is part of the trusted code. Here the answer *is* the checked number, so the type can carry it
-all the way out.
+"certified" 1104 instead of 1103. Days 1 and 2 have since moved to the proof-carrying form too.
+There the proof is about a board and a route, not about the printed number, so what they certify
+is the board (`TopThree`) or the route (`Rearranged`), and a specification function (`product`,
+part 1's `travel`) turns it into the answer. Here the answer *is* the checked number, so the type
+carries the number itself all the way out.
 
 The constructor takes its data parameter explicitly, `MkAlignedCount(forest, n, ok)` (§6), and
 `count.n` projects the number (`main` prints `showInt(count.n)`). In the generated JavaScript,

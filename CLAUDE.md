@@ -85,9 +85,13 @@ Work through these steps for every part. `recipes/solve-day.md` has the full ord
    2. *by computation at compile time*, when the domain is finite: split on every variable and
       let the checker evaluate (Day 2's `distCorrect`, `noTies`);
    3. *by proof*, with lemmas, structural recursion and `Id`, when it is worth the effort;
-   4. *by a run-time certificate*: a **certifying algorithm**. The answer function demands
-      `erased ok : IsTrue(spec(…))`, and `whenTrue` produces it. A bug then gives a refusal, never
-      a wrong number (Day 1, Day 2 part 2).
+   4. *by a run-time certificate*: a **certifying algorithm**. The answer is a proof-carrying
+      value, `data Answer(input) { MkAnswer(x, erased ok : IsTrue(spec(input, x))) }`, and
+      `whenTrue` produces the proof. A bug then gives a refusal, never a wrong number. Put the
+      proof in the *result* (`Option<Answer(input)>`), not only in a parameter of a function
+      returning `Int`, whose body nothing checks. Certify what the specification talks about: the
+      count itself (Day 3's `SquareCount`), or the board or route that a spec function then turns
+      into the number (Day 1's `TopThree` with `product`, Day 2 part 2's `Rearranged` with `travel`).
 4. **Keep the algorithm independent of the specification.** If both call the same helper, the
    certificate checks the helper against itself. Day 2 part 2's `firstInBag` walks the cycle
    backwards; `followsTrick` compares distances.
@@ -208,6 +212,9 @@ Follow `day01/part1.fab`:
   `data Count(forest : Forest) { MkCount(n : Int, erased ok : IsTrue(… n … forest …)) }` instead:
   a value parameter and an erased field, both gone from the JS (`MkCount = (n) => …`), and
   `count.n` projects. Day 3.
+- A type's value parameter may be a function: `data BestThree(better : (Int, Int) -> Bool, ids : List<Int>)`
+  (Day 1 part 2). A function that takes an `Option<BestThree(better, ids)>` must take `better` and
+  `ids` too, so they are in scope for its type.
 - A `HashSet<Int>` key `r * width + c` is unique only for `0 <= c < width`: bounds-check every
   looked-up point that can lie off the map (Day 3 part 2's `treeAt`).
 - `import { answer as alignedAnswer } from "./part1.fab"` reuses a function whose name the
